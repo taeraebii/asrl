@@ -303,6 +303,26 @@
     </div>
   </div>
 
+  <!-- Map Enlarge Modal -->
+  <div id="map-modal" onclick="closeMapModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161c19]/70 backdrop-blur-[3px] p-3 sm:p-5">
+    <div onclick="event.stopPropagation()" class="rounded-[20px] overflow-hidden border border-white/15 bg-white max-w-4xl w-full shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] flex flex-col">
+      <div class="px-5 py-3.5 border-b border-[#e8ece9] flex items-center justify-between gap-3 bg-white">
+        <div class="min-w-0">
+          <div id="map-modal-title" class="text-[14.5px] font-bold text-[#161c19] truncate">이동 경로 상세 지도</div>
+          <div id="map-modal-sub" class="text-[11.5px] text-[#6d7872] truncate"></div>
+        </div>
+        <button onclick="closeMapModal()" id="map-modal-close" class="shrink-0 px-3.5 py-1.5 rounded-[9px] bg-[#161c19] text-white text-[12px] font-semibold hover:bg-[#2a332e] transition cursor-pointer">닫기</button>
+      </div>
+      <div class="w-full h-[68vh] min-h-[380px] bg-[#eef2ee]">
+        <div id="route-map-modal" class="w-full h-full"></div>
+      </div>
+      <div class="px-5 py-2.5 border-t border-[#e8ece9] bg-[#f8f9f7] flex items-center justify-center gap-6 text-[12px] font-medium text-[#56615b]">
+        <span class="inline-flex items-center gap-2"><span class="w-4 h-[3px] rounded-full bg-[#28976b]"></span><span id="map-modal-leg1">농가 → APC</span></span>
+        <span class="inline-flex items-center gap-2"><span class="w-4 h-[3px] rounded-full bg-[#1963bf]"></span><span id="map-modal-leg2">APC → 판매처 이송</span></span>
+      </div>
+    </div>
+  </div>
+
   <!-- Farm Photo Lightbox Modal -->
   <div id="photo-modal" onclick="closePhotoModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161c19]/70 backdrop-blur-[3px] p-4">
     <div onclick="event.stopPropagation()" class="rounded-[20px] overflow-hidden border border-white/15 bg-white max-w-lg w-full shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)]">
@@ -379,6 +399,8 @@
         overview: {
           journeyTitle: "단계별 이력",
           mapTitle: "이동 경로",
+          mapZoomBtn: "확대 보기",
+          mapModalTitle: "이동 경로 상세 지도",
           legendLeg1: "농가 → APC",
           legendLeg2: "APC → 판매처 이송",
           stageFarm: "농가",
@@ -448,6 +470,8 @@
         overview: {
           journeyTitle: "Stage History",
           mapTitle: "Route Map",
+          mapZoomBtn: "Enlarge",
+          mapModalTitle: "Detailed Route Map",
           legendLeg1: "Farm → APC",
           legendLeg2: "APC → Retail Transport",
           stageFarm: "Farm",
@@ -508,7 +532,8 @@
       isRefreshing: false,
       lastRefreshedAt: "--:--:--",
       refreshError: null,
-      leafletMap: null
+      leafletMap: null,
+      modalLeafletMap: null
     };
 
     function pad2(n) { return String(n).padStart(2, "0"); }
@@ -654,17 +679,14 @@
       });
     }
 
-    function initLeafletRouteMap(d, t) {
-      destroyLeafletMap();
-      const mapEl = document.getElementById("route-map");
-      if (!mapEl) return;
+    const KOREA_BOUNDS = L.latLngBounds([[32.4, 124.2], [39.2, 131.6]]);
 
+    function populateMapLayers(map, d, t, isModal = false) {
       const ev = d.stage_events;
       const farmPt = [ev.A01.lat, ev.A01.lng];
       const apcPt = [ev.B01.lat, ev.B01.lng];
       const retailPt = [ev.D01.lat, ev.D01.lng];
 
-      // 100% DB-driven GPS tracks from sensor_telemetry (zero external routing API calls)
       const leg1Coords = (d.leg1_gps && d.leg1_gps.length >= 2)
         ? d.leg1_gps.map(p => [p.lat, p.lng])
         : [farmPt, apcPt];
@@ -679,23 +701,15 @@
         : MAP_SVG_ICONS.logistics;
       const midPt = leg2Coords[Math.floor(leg2Coords.length / 2)] || [(apcPt[0] + retailPt[0]) / 2, (apcPt[1] + retailPt[1]) / 2];
 
-      const map = L.map("route-map", {
-        zoomControl: true,
-        scrollWheelZoom: false
-      });
-      state.leafletMap = map;
-
-      // Official OpenStreetMap tiles (No API key required, Korean roads & city names)
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors",
+        minZoom: 6,
         maxZoom: 18
       }).addTo(map);
 
-      // Leg 1: Farm -> APC (Green road line from sensor_telemetry DB)
       L.polyline(leg1Coords, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(map);
       L.polyline(leg1Coords, { color: "#28976b", weight: 4, opacity: 0.95 }).addTo(map);
 
-      // Leg 2: APC -> Retail Transport (Blue road line from sensor_telemetry DB)
       L.polyline(leg2Coords, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(map);
       L.polyline(leg2Coords, {
         color: "#1963bf",
@@ -704,30 +718,79 @@
         dashArray: crossesSea ? "8 6" : null
       }).addTo(map);
 
-      // Interactive 4 Stage Markers with non-overlapping label positions
+      const onPinClick = (tab) => { if (isModal) closeMapModal(); setTab(tab); };
       L.marker(farmPt, {
         icon: makePinIcon("#28976b", "#ffffff", MAP_SVG_ICONS.farm, t.overview.pinFarm, "#161c19", "bottom"),
         zIndexOffset: 200
-      }).addTo(map).on("click", () => setTab("farm"));
+      }).addTo(map).on("click", () => onPinClick("farm"));
 
       L.marker(apcPt, {
         icon: makePinIcon("#a67c36", "#ffffff", MAP_SVG_ICONS.apc, t.overview.pinAPC, "#161c19", "top"),
         zIndexOffset: 300
-      }).addTo(map).on("click", () => setTab("apc"));
+      }).addTo(map).on("click", () => onPinClick("apc"));
 
       L.marker(midPt, {
         icon: makePinIcon("#ffffff", "#1963bf", truckSvg, t.overview.pinLogistics, "#1963bf", "top"),
         zIndexOffset: 400
-      }).addTo(map).on("click", () => setTab("logistics"));
+      }).addTo(map).on("click", () => onPinClick("logistics"));
 
       L.marker(retailPt, {
         icon: makePinIcon("#09513c", "#ffffff", MAP_SVG_ICONS.retail, t.overview.pinRetail, "#161c19", "bottom"),
         zIndexOffset: 350
-      }).addTo(map).on("click", () => setTab("logistics"));
+      }).addTo(map).on("click", () => onPinClick("logistics"));
 
       const bounds = L.latLngBounds([...leg1Coords, ...leg2Coords]);
-      map.fitBounds(bounds, { padding: [46, 46], maxZoom: 12 });
-      setTimeout(() => map.invalidateSize(), 80);
+      map.fitBounds(bounds, { padding: isModal ? [60, 60] : [46, 46], maxZoom: 12 });
+      setTimeout(() => map.invalidateSize(), 100);
+    }
+
+    function initLeafletRouteMap(d, t) {
+      destroyLeafletMap();
+      const mapEl = document.getElementById("route-map");
+      if (!mapEl) return;
+      const map = L.map("route-map", {
+        zoomControl: true,
+        scrollWheelZoom: false,
+        minZoom: 6,
+        maxBounds: KOREA_BOUNDS,
+        maxBoundsViscosity: 0.9
+      });
+      state.leafletMap = map;
+      populateMapLayers(map, d, t, false);
+    }
+
+    function openMapModal() {
+      if (!state.data) return;
+      const t = I18N[state.lang];
+      const hl = state.data.harvest_lots;
+      const isEn = state.lang === "EN";
+      document.getElementById("map-modal-title").textContent = t.overview.mapModalTitle;
+      document.getElementById("map-modal-sub").textContent = `${isEn ? hl.origin_en : hl.origin_ko} → ${isEn ? state.data.stage_events.D01.loc_en : state.data.stage_events.D01.loc_ko}`;
+      document.getElementById("map-modal-close").textContent = t.close;
+      document.getElementById("map-modal-leg1").textContent = t.overview.legendLeg1;
+      document.getElementById("map-modal-leg2").textContent = t.overview.legendLeg2;
+
+      const m = document.getElementById("map-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+
+      if (state.modalLeafletMap) { state.modalLeafletMap.remove(); state.modalLeafletMap = null; }
+      const map = L.map("route-map-modal", {
+        zoomControl: true,
+        scrollWheelZoom: true,
+        minZoom: 6,
+        maxBounds: KOREA_BOUNDS,
+        maxBoundsViscosity: 0.9
+      });
+      state.modalLeafletMap = map;
+      populateMapLayers(map, state.data, t, true);
+    }
+
+    function closeMapModal() {
+      const m = document.getElementById("map-modal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+      if (state.modalLeafletMap) { state.modalLeafletMap.remove(); state.modalLeafletMap = null; }
     }
 
     function renderOverviewTab(d, t) {
@@ -746,8 +809,13 @@
         <div class="space-y-3 flex flex-col h-full">
           <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em] px-0.5">${t.overview.mapTitle}</div>
           <div class="soft-panel rounded-[16px] p-2.5 flex-1 flex flex-col justify-between gap-2.5">
-            <div class="w-full flex-1 overflow-hidden rounded-[12px] border border-[#e4e8e5]/80">
+            <div class="relative w-full flex-1 overflow-hidden rounded-[12px] border border-[#e4e8e5]/80">
               <div id="route-map"></div>
+              <button onclick="openMapModal()" type="button"
+                class="absolute top-2.5 right-2.5 z-[400] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] bg-white/95 hover:bg-white border border-[#d6ddd9] text-[#161c19] text-[11px] font-bold shadow-sm transition cursor-pointer">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                <span>${t.overview.mapZoomBtn}</span>
+              </button>
             </div>
             <div class="flex items-center justify-center gap-6 py-1 text-[12px] font-medium text-[#56615b]">
               <span class="inline-flex items-center gap-2">
@@ -864,15 +932,9 @@
         <div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">
           ${ICONS.pin("#28976b")}<span>${isEn ? ev.A01.loc_en : ev.A01.loc_ko}</span>
         </div>
-        <div onclick="openPhotoModal()" class="farm-photo-card mt-2.5 max-w-md rounded-[12px] overflow-hidden border border-[#c9e4d7] bg-white shadow-[0_2px_8px_-3px_rgba(40,151,107,0.12)] cursor-pointer">
-          <div class="relative aspect-[4/3] w-full overflow-hidden bg-[#eef2ef]">
-            <img src="${d.box_photo}" alt="${isEn ? hl.variety_en : hl.variety_ko}" class="w-full h-full object-cover transition-transform duration-300" />
-            <span class="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-[7px] bg-[#161c19]/75 text-white text-[11px] font-semibold">
-              ${ICONS.camera("#6ee7b7")}<span>${t.farm.photoBadge}</span>
-            </span>
-            <span class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-[6px] bg-white/90 text-[#161c19] text-[10.5px] font-semibold shadow-xs">
-              ${t.farm.photoHint}
-            </span>
+        <div class="mt-2.5 max-w-md rounded-[12px] overflow-hidden border border-[#e4e9e6] bg-white shadow-[0_2px_8px_-3px_rgba(22,28,25,0.06)]">
+          <div class="aspect-[4/3] w-full overflow-hidden bg-[#eef2ef]">
+            <img src="${d.box_photo}" alt="${isEn ? hl.variety_en : hl.variety_ko}" class="w-full h-full object-cover block" />
           </div>
           <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white">
             <span class="text-[12px] font-bold text-[#161c19] truncate">${t.farm.photoTitle}</span>

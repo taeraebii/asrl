@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>농산물 안심이력 통합 플랫폼 — Produce Traceability Platform</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-canvas: #f4f5f2;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8f9f7;
+      --ink-primary: #161c19;
+      --ink-secondary: #4a5550;
+      --ink-muted: #7a857f;
+      --line-hairline: rgba(22, 28, 25, 0.08);
+      --line-soft: #e7ebe8;
+      --brand-green: #156947;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0; padding: 0;
+      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    .tnum { font-variant-numeric: tabular-nums; }
+    .app-sheet {
+      background: var(--bg-surface);
+      border: 1px solid var(--line-hairline);
+      box-shadow: 0 1px 2px rgba(22, 28, 25, 0.04), 0 14px 38px -12px rgba(22, 28, 25, 0.08);
+    }
+    .soft-panel {
+      background: var(--bg-subtle);
+      box-shadow: inset 0 0 0 1px var(--line-soft);
+    }
+    .form-field {
+      width: 100%; border-radius: 10px; border: 1px solid #d5dcd8;
+      background: #ffffff; color: #161c19; padding: 9px 12px;
+      font-size: 13px; font-weight: 500;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .form-field:focus {
+      outline: none; border-color: #4a5550;
+      box-shadow: 0 0 0 3px rgba(22, 28, 25, 0.08);
+    }
+    .custom-select {
+      appearance: none; -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236B7771' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 10px center;
+      padding-right: 30px !important;
+    }
+    .journey-card { transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
+    .journey-card.is-clickable:hover {
+      transform: translateY(-1px); border-color: rgba(22, 28, 25, 0.16);
+      box-shadow: 0 4px 12px -4px rgba(22, 28, 25, 0.08);
+    }
+    @keyframes spinIcon { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .is-spinning { animation: spinIcon 0.75s linear infinite; }
+    .qr-thumb:hover .qr-zoom-hint { opacity: 1; }
+    .farm-photo-card:hover img { transform: scale(1.02); }
+
+    #route-map { width: 100%; height: 280px; border-radius: 12px; z-index: 1; background: #eef2ee; }
+    @media (min-width: 1024px) { #route-map { height: 100%; min-height: 360px; } }
+    .leaflet-control-attribution { font-size: 9px !important; background: rgba(255,255,255,0.75) !important; }
+    .custom-map-pin { background: transparent; border: none; }
+    .pin-wrap { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+    .pin-circle {
+      width: 30px; height: 30px; border-radius: 9999px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(22, 28, 25, 0.25); transition: transform 0.15s ease;
+    }
+    .pin-wrap:hover .pin-circle { transform: scale(1.1); }
+    .pin-label {
+      margin-top: 3px; padding: 1px 7px; border-radius: 9999px;
+      background: #ffffff; border: 1px solid #dfe5e1;
+      font-size: 10px; font-weight: 700; color: #161c19; white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(22, 28, 25, 0.14);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Unified Platform Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#e4e9e6]">
+    <div class="h-[3px] w-full bg-[#156947]"></div>
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="shrink-0 w-8 h-8 rounded-[9px] bg-[#156947] flex items-center justify-center shadow-[0_2px_6px_rgba(21,105,71,0.22)]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+          </svg>
+        </span>
+        <div id="platform-title" class="text-[15.5px] sm:text-[17px] font-extrabold text-[#161c19] tracking-[-0.025em] leading-tight truncate">
+          농산물 안심이력 통합 플랫폼
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <nav class="inline-flex rounded-[11px] bg-[#eef1ed] p-1 border border-[#e3e7e4]">
+          <button id="nav-consumer" onclick="setMainTab('consumer')" class="px-3 py-1.5 rounded-[8px] text-[12.5px] transition cursor-pointer"></button>
+          <button id="nav-farm" onclick="setMainTab('farm')" class="px-3 py-1.5 rounded-[8px] text-[12.5px] transition cursor-pointer"></button>
+          <button id="nav-apc" onclick="setMainTab('apc')" class="px-3 py-1.5 rounded-[8px] text-[12.5px] transition cursor-pointer"></button>
+        </nav>
+
+        <select id="lang-select" onchange="onLangChange()"
+          class="custom-select text-[11.5px] font-medium rounded-[8px] border border-[#dce2de] bg-white text-[#2f3a34] px-2.5 py-1.5 shrink-0">
+          <option value="KO" selected>한국어</option>
+          <option value="EN">English</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-3 sm:px-6 py-6">
+
+    <!-- =================================================================== -->
+    <!-- [TAB 1] 이력 조회 (2 Dropdowns + Consumer Dashboard Content)         -->
+    <!-- =================================================================== -->
+    <section id="panel-consumer">
+      <div class="max-w-[900px] mx-auto app-sheet rounded-[18px] overflow-hidden">
+        <div class="px-4 sm:px-7 py-3 border-b border-[#e8ece9] bg-[#f8f9f7] flex flex-wrap items-center gap-2.5">
+          <select id="lot-select" onchange="onLotSelectChange()"
+            class="custom-select flex-1 min-w-[200px] text-[12.5px] font-semibold rounded-[9px] border border-[#d6ddd9] bg-white text-[#161c19] px-3 py-2 truncate">
+          </select>
+          <select id="grade-select" onchange="onGradeSelectChange()"
+            class="custom-select min-w-[140px] sm:min-w-[165px] text-[12.5px] font-semibold rounded-[9px] border border-[#d6ddd9] bg-white text-[#161c19] px-3 py-2 shrink-0">
+          </select>
+        </div>
+
+        <div class="px-4 sm:px-7 pt-3.5 pb-3.5">
+          <div class="flex items-center justify-end gap-2.5 pb-2 px-0.5">
+            <div class="tnum inline-flex items-center gap-1.5 text-[11px] font-medium text-[#64706a] min-w-0 truncate">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#156947] shrink-0"></span>
+              <span id="lbl-last-updated" class="truncate">최근 조회 --:--:--</span>
+            </div>
+            <button id="btn-refresh" onclick="handleRefresh()" type="button"
+              class="inline-flex items-center gap-1.5 rounded-[7px] border border-[#dce2de] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2e3933] hover:border-[#156947]/55 hover:text-[#156947] disabled:opacity-60 transition cursor-pointer shrink-0">
+              <svg id="refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+              </svg>
+              <span id="lbl-refresh-btn">새로고침</span>
+            </button>
+          </div>
+
+          <div class="rounded-[16px] overflow-hidden bg-[#156947] text-white shadow-[0_1px_3px_rgba(17,24,20,0.08)]">
+            <div class="px-4 py-3.5 sm:px-5 sm:py-4 flex items-center gap-3.5 sm:gap-4">
+              <button onclick="openQrModal()" title="QR"
+                class="qr-thumb relative shrink-0 w-[66px] h-[66px] sm:w-[76px] sm:h-[76px] rounded-[11px] bg-white p-1 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.14)] hover:ring-2 hover:ring-white/60 transition cursor-pointer">
+                <div id="qr-svg-slot" class="w-full h-full"></div>
+                <span class="qr-zoom-hint opacity-0 transition-opacity absolute -bottom-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#09513c] text-white border border-white/80 flex items-center justify-center shadow-sm">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
+                </span>
+              </button>
+
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1">
+                  <h1 id="basic-variety" class="text-[19px] sm:text-[23px] font-extrabold tracking-[-0.025em] text-white leading-[1.16] truncate">-</h1>
+                  <span class="tnum inline-flex items-center gap-1 rounded-[7px] px-2.5 py-0.5 text-[10.5px] sm:text-[11px] text-white/90 shrink-0" style="border: 1px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.12);">
+                    <span id="lbl-trace-id" class="font-medium text-white/75">이력번호</span>
+                    <span id="val-trace-id" class="font-semibold tracking-[0.01em] text-white">-</span>
+                  </span>
+                </div>
+                <div>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[7px] text-[11.5px] font-bold tracking-[-0.01em] bg-white text-[#156947] shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
+                    <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                    <span id="basic-status-text">-</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="px-1.5 py-2.5 grid grid-cols-[1.45fr_1fr_0.85fr] items-center" style="border-top: 1px solid rgba(255, 255, 255, 0.2);">
+              <div class="px-1.5 text-center flex flex-col justify-center min-w-0">
+                <span id="lbl-origin" class="text-[10.5px] font-medium text-white/75 mb-0.5">산지</span>
+                <span id="val-origin" class="text-[11.5px] sm:text-[13.5px] font-bold text-white leading-snug whitespace-nowrap truncate">-</span>
+              </div>
+              <div class="px-1.5 text-center flex flex-col justify-center relative min-w-0">
+                <span class="absolute left-0 top-1/2 -translate-y-1/2 w-px h-7" style="background: rgba(255, 255, 255, 0.28);"></span>
+                <span id="lbl-cultivation" class="text-[10.5px] font-medium text-white/75 mb-0.5">재배방식</span>
+                <span id="val-cultivation" class="text-[12px] sm:text-[13.5px] font-bold text-white leading-snug whitespace-nowrap">-</span>
+                <span class="absolute right-0 top-1/2 -translate-y-1/2 w-px h-7" style="background: rgba(255, 255, 255, 0.28);"></span>
+              </div>
+              <div class="px-1.5 text-center flex flex-col justify-center min-w-0">
+                <span id="lbl-grade" class="text-[10.5px] font-medium text-white/75 mb-0.5">등급</span>
+                <span id="val-grade" class="text-[13.5px] sm:text-[15px] font-extrabold text-white leading-snug whitespace-nowrap">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-4 sm:px-7 pb-3.5">
+          <div class="grid grid-cols-4 gap-1 p-1 rounded-[11px] bg-[#eef1ed] border border-[#e3e7e4]/70">
+            <button id="tab-overview" onclick="setConsumerTab('overview')" class="py-2 px-1 rounded-[8px] text-[12.5px] transition text-center truncate cursor-pointer"></button>
+            <button id="tab-farm" onclick="setConsumerTab('farm')" class="py-2 px-1 rounded-[8px] text-[12.5px] transition text-center truncate cursor-pointer"></button>
+            <button id="tab-apc" onclick="setConsumerTab('apc')" class="py-2 px-1 rounded-[8px] text-[12.5px] transition text-center truncate cursor-pointer"></button>
+            <button id="tab-logistics" onclick="setConsumerTab('logistics')" class="py-2 px-1 rounded-[8px] text-[12.5px] transition text-center truncate cursor-pointer"></button>
+          </div>
+        </div>
+
+        <div id="consumer-tab-content" class="px-4 sm:px-7 pb-7"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- [TAB 2] 농가 등록 (Farm Harvest Registration)                        -->
+    <!-- =================================================================== -->
+    <section id="panel-farm" class="hidden">
+      <div class="max-w-[900px] mx-auto app-sheet rounded-[18px] overflow-hidden">
+        <div class="px-5 sm:px-7 py-4 border-b border-[#e8ece9] bg-[#f6faf7]">
+          <h2 id="farm-gui-title" class="text-[17px] font-extrabold text-[#161c19] tracking-[-0.02em]"></h2>
+          <p id="farm-gui-sub" class="text-[12.5px] text-[#5c6862] mt-0.5"></p>
+        </div>
+
+        <div class="p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Left Form (All inputs default blank) -->
+          <div class="lg:col-span-7 space-y-5">
+            <div class="soft-panel rounded-[14px] p-4 sm:p-5 space-y-3.5">
+              <div id="farm-sec-info" class="text-[13px] font-bold text-[#156947]"></div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label id="lbl-fm-code" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                  <input id="fm-code" type="text" maxlength="3" oninput="updateLotPreview()" class="form-field tnum" />
+                </div>
+                <div>
+                  <label id="lbl-fm-zip" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                  <select id="fm-zip" onchange="onFarmRegionChange()" class="form-field custom-select"></select>
+                </div>
+              </div>
+              <div>
+                <label id="lbl-fm-phone" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                <input id="fm-phone" type="text" oninput="updateLotPreview()" class="form-field tnum" />
+              </div>
+            </div>
+
+            <div class="soft-panel rounded-[14px] p-4 sm:p-5 space-y-3.5">
+              <div id="farm-sec-harvest" class="text-[13px] font-bold text-[#156947]"></div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label id="lbl-fm-fruit" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                  <select id="fm-fruit" onchange="onFarmFruitChange()" class="form-field custom-select"></select>
+                </div>
+                <div>
+                  <label id="lbl-fm-variety" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                  <select id="fm-variety" onchange="updateLotPreview()" class="form-field custom-select"></select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label id="lbl-fm-cult" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                  <select id="fm-cult" class="form-field custom-select"></select>
+                </div>
+                <div>
+                  <label id="lbl-fm-qty" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                  <input id="fm-qty" type="number" min="1" class="form-field tnum" />
+                </div>
+                <div>
+                  <label id="lbl-fm-date" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                  <input id="fm-date" type="date" oninput="updateLotPreview()" class="form-field tnum" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Generated Trace ID Preview -->
+            <div class="rounded-[12px] border border-[#dfe5e1] bg-white px-4 py-3.5">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <span id="lbl-preview-title" class="text-[12px] font-bold text-[#4a5550]"></span>
+                <span id="lbl-preview-rule" class="text-[11px] font-normal text-[#8a958f]"></span>
+              </div>
+              <div id="val-lot-preview" class="tnum text-[12.5px] font-normal text-[#8a958f] mt-1.5"></div>
+            </div>
+
+            <button id="btn-farm-submit" onclick="submitFarmHarvest()" type="button"
+              class="w-full py-3 rounded-[12px] bg-[#156947] hover:bg-[#0f5438] text-white text-[13.5px] font-bold shadow-[0_4px_14px_-4px_rgba(21,105,71,0.45)] transition cursor-pointer"></button>
+
+            <!-- Neutral Public-Service Notice Box (No loud green box) -->
+            <div id="farm-msg" class="hidden"></div>
+          </div>
+
+          <!-- Right Issued QR Card -->
+          <div class="lg:col-span-5">
+            <div class="soft-panel rounded-[16px] p-5 text-center space-y-4">
+              <div class="text-[13px] font-bold text-[#161c19]" id="lbl-farm-qr-card"></div>
+              <div id="farm-qr-slot" class="w-52 h-52 mx-auto rounded-[16px] bg-white border border-[#e3e8e5] flex items-center justify-center p-3">
+                <span id="farm-qr-placeholder" class="text-[12px] text-[#8a958f] leading-relaxed"></span>
+              </div>
+              <div id="farm-qr-meta" class="hidden space-y-2.5">
+                <div id="farm-qr-id" class="tnum inline-block px-3 py-1 rounded-[8px] bg-white border border-[#dce3df] text-[12.5px] font-bold text-[#161c19]"></div>
+                <div class="pt-1">
+                  <a id="farm-qr-download" download="farm_qr.png" href="#"
+                    class="inline-block px-4 py-2 rounded-[9px] bg-[#161c19] text-white text-[12px] font-semibold hover:bg-[#2a332e] transition"></a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- [TAB 3] APC 선별 (APC Sorting: High / Mid / Std / Defect)            -->
+    <!-- =================================================================== -->
+    <section id="panel-apc" class="hidden">
+      <div class="max-w-[900px] mx-auto app-sheet rounded-[18px] overflow-hidden">
+        <div class="px-5 sm:px-7 py-4 border-b border-[#e8ece9] bg-[#faf7f0]">
+          <h2 id="apc-gui-title" class="text-[17px] font-extrabold text-[#161c19] tracking-[-0.02em]"></h2>
+          <p id="apc-gui-sub" class="text-[12.5px] text-[#5c6862] mt-0.5"></p>
+        </div>
+
+        <div class="p-5 sm:p-7 space-y-6">
+          <div class="soft-panel rounded-[14px] p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="apc-sec-lot" class="text-[13px] font-bold text-[#a67c36]"></div>
+              <div class="inline-flex rounded-[9px] bg-[#edf0ed] p-0.5 border border-[#e0e5e1]">
+                <button id="btn-apc-mode-list" type="button" onclick="setApcInputMode('list')"
+                  class="px-3 py-1 rounded-[7px] text-[11.5px] font-bold bg-white text-[#161c19] shadow-xs transition cursor-pointer"></button>
+                <button id="btn-apc-mode-scan" type="button" onclick="setApcInputMode('scan')"
+                  class="px-3 py-1 rounded-[7px] text-[11.5px] font-semibold text-[#5c6862] hover:text-[#161c19] transition cursor-pointer"></button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div id="apc-mode-list" class="md:col-span-8">
+                <label id="lbl-apc-lot" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                <select id="apc-lot-select" onchange="onApcLotChange()" class="form-field custom-select"></select>
+              </div>
+              <div id="apc-mode-scan" class="md:col-span-8 hidden">
+                <label id="lbl-apc-scan" class="block text-[11.5px] font-semibold text-[#4a5550] mb-1"></label>
+                <input id="apc-qr-scan" type="text" onkeydown="if(event.key==='Enter'){ event.preventDefault(); applyApcQrScan(); }" oninput="applyApcQrScan(true)" class="form-field tnum" />
+              </div>
+              <div class="md:col-span-4">
+                <div id="apc-lot-summary" class="rounded-[10px] border border-[#e5e9e6] bg-white px-3 py-2 text-[12px] text-[#4a5550] tnum">-</div>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-[#e7ebe8]">
+              <div id="apc-sec-grades" class="text-[13px] font-bold text-[#a67c36] mb-3"></div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="rounded-[12px] border border-[#e2e7e4] bg-white p-3">
+                  <div id="lbl-apc-a" class="text-[12px] font-bold text-[#161c19] mb-1.5"></div>
+                  <input id="apc-qty-a" type="number" min="0" class="form-field tnum" />
+                </div>
+                <div class="rounded-[12px] border border-[#e2e7e4] bg-white p-3">
+                  <div id="lbl-apc-b" class="text-[12px] font-bold text-[#161c19] mb-1.5"></div>
+                  <input id="apc-qty-b" type="number" min="0" class="form-field tnum" />
+                </div>
+                <div class="rounded-[12px] border border-[#e2e7e4] bg-white p-3">
+                  <div id="lbl-apc-c" class="text-[12px] font-bold text-[#161c19] mb-1.5"></div>
+                  <input id="apc-qty-c" type="number" min="0" class="form-field tnum" />
+                </div>
+                <div class="rounded-[12px] border border-[#e2e7e4] bg-white p-3">
+                  <div id="lbl-apc-def" class="text-[12px] font-bold text-[#5c6862] mb-1.5"></div>
+                  <input id="apc-qty-def" type="number" min="0" class="form-field tnum" />
+                </div>
+              </div>
+            </div>
+
+            <button id="btn-apc-submit" onclick="submitApcSorting()" type="button"
+              class="w-full py-3 rounded-[12px] bg-[#a67c36] hover:bg-[#8d6728] text-white text-[13.5px] font-bold shadow-[0_4px_14px_-4px_rgba(166,124,54,0.4)] transition cursor-pointer"></button>
+
+            <div id="apc-msg" class="hidden"></div>
+          </div>
+
+          <div id="apc-qr-results" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- QR Zoom Modal -->
+  <div id="qr-modal" onclick="closeQrModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161c19]/45 backdrop-blur-[3px] p-4">
+    <div onclick="event.stopPropagation()" class="rounded-[24px] border border-[#e6eae7] bg-white p-6 max-w-xs w-full text-center space-y-4 shadow-[0_24px_60px_-15px_rgba(22,28,25,0.28)]">
+      <div class="text-[15px] font-bold text-[#161c19]" id="qr-modal-title"></div>
+      <div class="w-48 h-48 mx-auto rounded-[18px] bg-white p-3.5 border border-[#e6eae7] flex items-center justify-center">
+        <div id="qr-modal-svg" class="w-full h-full"></div>
+      </div>
+      <div class="tnum inline-block rounded-[8px] bg-[#f6f8f6] border border-[#e7ebe8] px-3 py-1.5 text-[12px] font-semibold text-[#4a5550] break-all" id="qr-modal-id"></div>
+      <button onclick="closeQrModal()" class="w-full py-2.5 rounded-[12px] bg-[#161c19] text-white text-[13px] font-semibold hover:bg-[#2a332e] transition cursor-pointer" id="qr-modal-close"></button>
+    </div>
+  </div>
+
+  <!-- Map Enlarge Modal -->
+  <div id="map-modal" onclick="closeMapModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161c19]/70 backdrop-blur-[3px] p-3 sm:p-5">
+    <div onclick="event.stopPropagation()" class="rounded-[20px] overflow-hidden border border-white/15 bg-white max-w-4xl w-full shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] flex flex-col">
+      <div class="px-5 py-3.5 border-b border-[#e8ece9] flex items-center justify-between gap-3 bg-white">
+        <div class="min-w-0">
+          <div id="map-modal-title" class="text-[14.5px] font-bold text-[#161c19] truncate"></div>
+          <div id="map-modal-sub" class="text-[11.5px] text-[#6d7872] truncate"></div>
+        </div>
+        <button onclick="closeMapModal()" id="map-modal-close" class="shrink-0 px-3.5 py-1.5 rounded-[9px] bg-[#161c19] text-white text-[12px] font-semibold hover:bg-[#2a332e] transition cursor-pointer"></button>
+      </div>
+      <div class="w-full h-[68vh] min-h-[380px] bg-[#eef2ee]">
+        <div id="route-map-modal" class="w-full h-full"></div>
+      </div>
+      <div class="px-5 py-2.5 border-t border-[#e8ece9] bg-[#f8f9f7] flex items-center justify-center gap-6 text-[12px] font-medium text-[#56615b]">
+        <span class="inline-flex items-center gap-2"><span class="w-4 h-[3px] rounded-full bg-[#28976b]"></span><span id="map-modal-leg1"></span></span>
+        <span class="inline-flex items-center gap-2"><span class="w-4 h-[3px] rounded-full bg-[#1963bf]"></span><span id="map-modal-leg2"></span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Farm Photo Lightbox Modal -->
+  <div id="photo-modal" onclick="closePhotoModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161c19]/70 backdrop-blur-[3px] p-4">
+    <div onclick="event.stopPropagation()" class="rounded-[20px] overflow-hidden border border-white/15 bg-white max-w-lg w-full shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)]">
+      <div class="relative bg-[#161c19]">
+        <img id="photo-modal-img" src="" alt="Harvested Produce Photo" class="w-full h-auto block object-cover" />
+      </div>
+      <div class="px-5 py-3.5 flex items-center justify-between gap-3 bg-white">
+        <div class="min-w-0">
+          <div id="photo-modal-title" class="text-[13.5px] font-bold text-[#161c19] truncate"></div>
+          <div id="photo-modal-sub" class="text-[11.5px] text-[#6d7872] truncate"></div>
+        </div>
+        <button onclick="closePhotoModal()" id="photo-modal-close" class="shrink-0 px-3.5 py-1.5 rounded-[9px] bg-[#161c19] text-white text-[12px] font-semibold hover:bg-[#2a332e] transition cursor-pointer"></button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const REGION_OPTIONS = [
+      { zip: "55630", ko: "전북 장수군 장수읍", en: "Jangsu-eup, Jangsu, Jeonbuk", phone: "063-351-" },
+      { zip: "55518", ko: "전북 무주군 무주읍", en: "Muju-eup, Muju, Jeonbuk", phone: "063-322-" },
+      { zip: "37426", ko: "경북 청송군 청송읍", en: "Cheongsong-eup, Gyeongbuk", phone: "054-873-" },
+      { zip: "40035", ko: "경북 성주군 성주읍", en: "Seongju-eup, Gyeongbuk", phone: "054-931-" },
+      { zip: "39890", ko: "경북 칠곡군 왜관읍", en: "Waegwan-eup, Chilgok, Gyeongbuk", phone: "054-972-" },
+      { zip: "39511", ko: "경북 김천시 아포읍", en: "Apo-eup, Gimcheon, Gyeongbuk", phone: "054-432-" },
+      { zip: "63584", ko: "제주 서귀포시 중문동", en: "Jungmun, Seogwipo, Jeju", phone: "064-738-" },
+      { zip: "63140", ko: "제주 제주시 애월읍", en: "Aewol-eup, Jeju-si, Jeju", phone: "064-799-" },
+      { zip: "63616", ko: "제주 서귀포시 남원읍", en: "Namwon-eup, Seogwipo, Jeju", phone: "064-764-" },
+      { zip: "58215", ko: "전남 나주시 금천면", en: "Geumcheon, Naju, Jeonnam", phone: "061-334-" },
+      { zip: "31020", ko: "충남 천안시 성환읍", en: "Seonghwan-eup, Cheonan, Chungnam", phone: "041-581-" },
+      { zip: "17548", ko: "경기 안성시 대덕면", en: "Daedeok, Anseong, Gyeonggi", phone: "031-675-" },
+      { zip: "29140", ko: "충북 영동군 영동읍", en: "Yeongdong-eup, Chungbuk", phone: "043-742-" },
+      { zip: "38430", ko: "경북 경산시 하양읍", en: "Hayang-eup, Gyeongsan, Gyeongbuk", phone: "053-812-" },
+      { zip: "55780", ko: "전북 남원시 금지면", en: "Geumji, Namwon, Jeonbuk", phone: "063-625-" }
+    ];
+
+    const FRUIT_OPTIONS = [
+      { value: "Apples",       crop: "411", ko: "사과",   en: "Apple" },
+      { value: "Korean Melon", crop: "222", ko: "참외",   en: "Korean Melon" },
+      { value: "Tangerines",   crop: "415", ko: "감귤",   en: "Tangerine" },
+      { value: "Pears",        crop: "412", ko: "배",     en: "Pear" },
+      { value: "Peaches",      crop: "413", ko: "복숭아", en: "Peach" }
+    ];
+
+    const FRUIT_CROP_CODE = {
+      "Apples": "411", "Korean Melon": "222", "Tangerines": "415", "Pears": "412", "Peaches": "413"
+    };
+
+    const VARIETIES_BY_FRUIT = {
+      "Apples": [
+        { en: "Hongro Apple", ko: "홍로 사과" },
+        { en: "Fuji Apple", ko: "부사 사과" },
+        { en: "Gamhong Apple", ko: "감홍 사과" }
+      ],
+      "Korean Melon": [
+        { en: "Obok-kkul Korean Melon", ko: "오복꿀 참외" },
+        { en: "Geumssaragi Euncheon Korean Melon", ko: "금싸라기은천 참외" },
+        { en: "Alchan-kkul Korean Melon", ko: "알찬꿀 참외" }
+      ],
+      "Tangerines": [
+        { en: "Miyagawa Wase Tangerine", ko: "궁천조생 감귤" },
+        { en: "Okitsu Wase Tangerine", ko: "흥진조생 감귤" },
+        { en: "Hwanggeumhyang", ko: "황금향" }
+      ],
+      "Pears": [
+        { en: "Shingo Pear", ko: "신고 배" },
+        { en: "Wonhwang Pear", ko: "원황 배" },
+        { en: "Sinhwa Pear", ko: "신화 배" }
+      ],
+      "Peaches": [
+        { en: "Mibaekdo Peach", ko: "미백도 복숭아" },
+        { en: "Cheonjungdo Baekdo Peach", ko: "천중도백도 복숭아" },
+        { en: "Yumyeong Peach", ko: "유명 복숭아" }
+      ]
+    };
+
+    const ICONS = {
+      pin: (color = "#1a7f5a") => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M20 10c0 5.5-8 11-8 11S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.75" fill="${color}" fill-opacity="0.16"/></svg>`,
+      camera: (color = "#6ee7b7") => `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>`,
+      award: (color = "#a67c36") => `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><circle cx="12" cy="9" r="5.5" fill="${color}" fill-opacity="0.12"/><path d="m8.8 13.7-1.1 7.1 4.3-2.2 4.3 2.2-1.1-7.1"/></svg>`,
+      snowflake: (color = "#1f5fd6") => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M12 2.5v19"/><path d="m3.8 7.2 16.4 9.6"/><path d="m20.2 7.2-16.4 9.6"/><path d="m9.5 4.8 2.5 2.2 2.5-2.2"/><path d="m9.5 19.2 2.5-2.2 2.5 2.2"/></svg>`,
+      check: () => `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+      chevron: () => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`
+    };
+
+    const MAP_SVG_ICONS = {
+      farm: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.2 12 4.8l8.5 6.4"/><path d="M6 9.8V19h12V9.8"/><path d="M9.8 19v-4.2a2.2 2.2 0 0 1 4.4 0V19"/><path d="M3.5 19h17"/></svg>`,
+      apc: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 19h17"/><path d="M5 19V10l4.8 2.6V10l4.8 2.6V7.5l4.4 2.2V19"/><rect x="8.2" y="14.6" width="3.4" height="4.4" rx="0.5"/></svg>`,
+      logistics: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1963bf" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 7.5h11.4v8.2H2.8z"/><path d="M14.2 10h3.6l2.6 2.8v2.9h-6.2"/><circle cx="6.8" cy="17.5" r="1.75"/><circle cx="17.2" cy="17.5" r="1.75"/></svg>`,
+      retail: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 9.4 5.6 5.5h12.8l1.4 3.9"/><path d="M5.6 11.8V19h12.8v-7.2"/><path d="M10.1 19v-4.2h3.8V19"/><path d="M3.5 19h17"/></svg>`
+    };
+
+    const I18N = {
+      KO: {
+        platformTitle: "농산물 안심이력 통합 플랫폼",
+        nav: { consumer: "이력 조회", farm: "농가 등록", apc: "APC 선별" },
+        refresh: "새로고침",
+        refreshing: "조회 중...",
+        lastUpdated: "최근 조회",
+        traceId: "이력번호",
+        origin: "산지",
+        grade: "등급",
+        cultivation: "재배방식",
+        tabs: { overview: "전체 이력", farm: "농가", apc: "APC", logistics: "이송" },
+        status: { D01: "판매처 입고 완료", B02: "APC 선별 완료", A01: "농가 수확 완료" },
+        gradeLabel: { A: "상", B: "중", C: "하" },
+        gradeSelect: { A: "등급: 상", B: "등급: 중", C: "등급: 하" },
+        overview: {
+          journeyTitle: "단계별 이력", mapTitle: "이동 경로",
+          mapZoomBtn: "확대 보기", mapModalTitle: "이동 경로 상세 지도",
+          legendLeg1: "농가 → APC", legendLeg2: "APC → 판매처 이송",
+          stageFarm: "농가", stageAPC: "APC", stageLogistics: "이송", stageRetail: "판매처",
+          pinFarm: "농가", pinAPC: "APC", pinLogistics: "이송", pinRetail: "판매처"
+        },
+        farm: {
+          timelineTitle: "농가 공정", photoTitle: "수확 농산물 사진", photoHint: "클릭하여 확대", photoBadge: "농가 수확 확인",
+          storageDuration: "보관시간", temp: "평균 온도", humi: "평균 습도",
+          stages: { A01: "수확", A02: "농가 저장고 입고", A03: "농가 저장고 출고", A04: "농가 출하" }
+        },
+        apc: {
+          timelineTitle: "APC 공정", finalGrade: "선별 등급", storageDuration: "보관시간", temp: "평균 온도", humi: "평균 습도",
+          stages: { B01: "APC 입고", B02: "선별장 입고 · 등급 선별", B03: "선별장 출고", B04: "APC 저장고 입고", B05: "APC 저장고 출고", B06: "APC 출하" }
+        },
+        logistics: {
+          timelineTitle: "이송 및 판매처 입고", temp: "평균 온도", humi: "평균 습도", transitTime: "소요시간",
+          shockLabel: "이송 충격 감지", shockSafe: "안전", shockPeak: "최대",
+          stages: { C01: "이송차량 상차 (APC)", C02: "이송차량 하차 (판매처)", D01: "판매처 입고" }
+        },
+        farmGui: {
+          title: "농가 수확 정보 등록",
+          sub: "수확 정보를 입력하면 이력번호가 자동 부여되며, 산지 출하용 QR 코드가 발급됩니다.",
+          secInfo: "1. 농가 정보",
+          secHarvest: "2. 수확 정보",
+          fmCode: "농가 번호 (3자리)", fmCodePh: "예: 016",
+          fmZip: "산지 지역", fmZipPh: "산지를 선택하세요",
+          fmPhone: "농가 연락처", fmPhonePh: "예: 063-351-1016",
+          fmFruit: "품목", fmFruitPh: "품목을 선택하세요",
+          fmVariety: "품종", fmVarietyPh: "품종을 선택하세요",
+          fmCult: "재배방식", fmCultPh: "재배방식을 선택하세요",
+          cultOrganic: "유기농", cultConventional: "관행재배",
+          fmQty: "수확 수량 (박스)", fmQtyPh: "예: 60",
+          fmDate: "수확 날짜",
+          previewTitle: "이력번호",
+          previewRule: "농가번호 3 · 우편번호 5 · 품목코드 3 · 수확일 6",
+          previewEmpty: "농가 정보와 수확 정보를 입력하면 자동 생성됩니다.",
+          submitBtn: "수확 정보 등록 및 QR 발급",
+          qrCardTitle: "발급된 산지 출하용 QR 코드",
+          qrPlaceholder: "좌측 수확 정보를 입력하고<br/>등록 버튼을 누르면<br/>초기 QR 코드가 발급됩니다.",
+          qrDownload: "QR 이미지 저장",
+          errRequired: "농가 정보와 수확 정보를 모두 입력해 주세요.",
+          okMsg: (id) => `수확 정보 등록이 완료되었습니다. 이력번호(${id})와 초기 QR 코드가 정상 발급되었습니다.`
+        },
+        apcGui: {
+          title: "APC 등급 선별 및 QR 발급",
+          sub: "입고된 농산물을 등급별로 선별하여 출하용 등급 QR 코드를 발급합니다. 선별 확정 시 이력번호 뒤에 등급 코드(-A, -B, -C)가 부여됩니다.",
+          secLot: "1. 선별 대상 농산물 선택",
+          modeList: "목록에서 선택",
+          modeScan: "QR 스캔",
+          scanLabel: "초기 QR 스캔 또는 이력번호 입력",
+          scanPh: "초기 QR 코드를 스캔하거나 17자리 이력번호를 입력하세요",
+          lotLabel: "입고 농산물 목록",
+          lotPh: "선별할 농산물을 선택하세요",
+          pendingTag: " (선별 대기)",
+          summaryFmt: (l) => `<b>${l.variety_ko}</b> · 농가 ${l.lot_id.slice(0, 3)}<br/>수확 ${l.harvest_date} · ${l.total_qty}박스`,
+          secGrades: "2. 등급별 선별 수량 입력 (박스)",
+          gradeA: "상 등급",
+          gradeB: "중 등급",
+          gradeC: "하 등급",
+          gradeDef: "결점과 (출하 제외)",
+          phA: "예: 24", phB: "예: 20", phC: "예: 12", phDef: "예: 4",
+          submitBtn: "등급 선별 확정 및 QR 발급",
+          saveBtn: "QR 이미지 저장",
+          boxUnit: "박스",
+          gradeCardTitle: (g) => `${g.grade_label_ko} 등급 · ${g.grade_qty}박스`,
+          errRequired: "선별 대상 농산물과 등급별 수량을 모두 입력해 주세요.",
+          okMsg: (id) => `등급 선별이 완료되었습니다. 이력번호(${id}-A, -B, -C)별 QR 코드 3종이 정상 발급되었습니다.`
+        },
+        qrModalTitle: "농산물 이력추적 QR", close: "닫기"
+      },
+      EN: {
+        platformTitle: "Produce Traceability Platform",
+        nav: { consumer: "Traceability", farm: "Farm Registration", apc: "APC Sorting" },
+        refresh: "Refresh",
+        refreshing: "Updating...",
+        lastUpdated: "Last checked",
+        traceId: "ID",
+        origin: "Origin",
+        grade: "Grade",
+        cultivation: "Cultivation",
+        tabs: { overview: "Overview", farm: "Farm", apc: "APC", logistics: "Transport" },
+        status: { D01: "Received at Retailer", B02: "Sorted at APC", A01: "Harvested at Farm" },
+        gradeLabel: { A: "A", B: "B", C: "C" },
+        gradeSelect: { A: "Grade: A", B: "Grade: B", C: "Grade: C" },
+        overview: {
+          journeyTitle: "Stage History", mapTitle: "Route Map",
+          mapZoomBtn: "Enlarge", mapModalTitle: "Detailed Route Map",
+          legendLeg1: "Farm → APC", legendLeg2: "APC → Retail Transport",
+          stageFarm: "Farm", stageAPC: "APC", stageLogistics: "Transport", stageRetail: "Retail",
+          pinFarm: "Farm", pinAPC: "APC", pinLogistics: "Transport", pinRetail: "Retail"
+        },
+        farm: {
+          timelineTitle: "Farm Process", photoTitle: "Harvested Produce Photo", photoHint: "Tap to enlarge", photoBadge: "Verified at Farm",
+          storageDuration: "Stored", temp: "Avg Temp", humi: "Avg Humidity",
+          stages: { A01: "Harvest", A02: "Farm Storage In", A03: "Farm Storage Out", A04: "Farm Shipment" }
+        },
+        apc: {
+          timelineTitle: "APC Process", finalGrade: "Grade", storageDuration: "Stored", temp: "Avg Temp", humi: "Avg Humidity",
+          stages: { B01: "APC Receiving", B02: "Sorting & Grading", B03: "Sorting Area Out", B04: "APC Storage In", B05: "APC Storage Out", B06: "APC Shipment" }
+        },
+        logistics: {
+          timelineTitle: "Transport & Retail Receiving", temp: "Avg Temp", humi: "Avg Humidity", transitTime: "Transit",
+          shockLabel: "Transport Shock", shockSafe: "Safe", shockPeak: "Peak",
+          stages: { C01: "Loaded on Refrigerated Truck (APC)", C02: "Unloaded at Retailer", D01: "Received at Retailer" }
+        },
+        farmGui: {
+          title: "Farm Harvest Registration",
+          sub: "Enter harvest details to generate a traceability ID and initial shipment QR code.",
+          secInfo: "1. Farmer Information",
+          secHarvest: "2. Harvest Details",
+          fmCode: "Farmer ID (3 digits)", fmCodePh: "e.g. 016",
+          fmZip: "Origin Region", fmZipPh: "Select origin region",
+          fmPhone: "Contact Number", fmPhonePh: "e.g. 063-351-1016",
+          fmFruit: "Produce Type", fmFruitPh: "Select produce",
+          fmVariety: "Variety", fmVarietyPh: "Select variety",
+          fmCult: "Cultivation", fmCultPh: "Select method",
+          cultOrganic: "Organic", cultConventional: "Conventional",
+          fmQty: "Quantity (Boxes)", fmQtyPh: "e.g. 60",
+          fmDate: "Harvest Date",
+          previewTitle: "Traceability ID",
+          previewRule: "Farmer 3 · Area 5 · Produce 3 · Date 6",
+          previewEmpty: "Generated automatically when farmer and harvest details are entered.",
+          submitBtn: "Register Harvest & Issue QR",
+          qrCardTitle: "Issued Initial QR Code",
+          qrPlaceholder: "Complete the harvest form<br/>and submit to issue<br/>the initial QR code.",
+          qrDownload: "Save QR Image",
+          errRequired: "Please fill in all farmer and harvest fields.",
+          okMsg: (id) => `Harvest registration completed. Traceability ID (${id}) and initial QR code have been issued.`
+        },
+        apcGui: {
+          title: "APC Sorting & Grade QR Issuance",
+          sub: "Sort received produce by grade and issue shipment QR codes. Grade codes (-A, -B, -C) are appended to the traceability ID upon sorting.",
+          secLot: "1. Select Received Produce",
+          modeList: "Select from List",
+          modeScan: "Scan QR",
+          scanLabel: "Scan Initial QR or Enter Traceability ID",
+          scanPh: "Scan initial QR code or enter 17-digit ID",
+          lotLabel: "Received Produce List",
+          lotPh: "Select produce to sort",
+          pendingTag: " (Pending)",
+          summaryFmt: (l) => `<b>${l.variety_en}</b> · Farm ${l.lot_id.slice(0, 3)}<br/>${l.harvest_date} · ${l.total_qty} boxes`,
+          secGrades: "2. Sorted Quantities by Grade (Boxes)",
+          gradeA: "Grade A",
+          gradeB: "Grade B",
+          gradeC: "Grade C",
+          gradeDef: "Defect (Excluded)",
+          phA: "e.g. 24", phB: "e.g. 20", phC: "e.g. 12", phDef: "e.g. 4",
+          submitBtn: "Confirm Sorting & Issue Grade QRs",
+          saveBtn: "Save QR Image",
+          boxUnit: "boxes",
+          gradeCardTitle: (g) => `Grade ${g.grade_code} · ${g.grade_qty} boxes`,
+          errRequired: "Please select produce and enter all sorted quantities by grade.",
+          okMsg: (id) => `Sorting completed. Three grade-specific QR codes (${id}-A, -B, -C) have been issued.`
+        },
+        qrModalTitle: "Product Traceability QR", close: "Close"
+      }
+    };
+
+    const KOREA_BOUNDS = L.latLngBounds([[32.4, 124.2], [39.2, 131.6]]);
+
+    let state = {
+      lang: "KO",
+      mainTab: "consumer",
+      consumerTab: "overview",
+      lots: [],
+      selectedLotId: null,
+      selectedGrade: "A",
+      traceData: null,
+      isRefreshing: false,
+      lastRefreshedAt: "--:--:--",
+      leafletMap: null,
+      modalLeafletMap: null,
+      lastApcGrades: null,
+      lastFarmNotice: null,
+      lastApcNotice: null
+    };
+
+    function pad2(n) { return String(n).padStart(2, "0"); }
+    function formatTimeNow() {
+      const now = new Date();
+      return `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+    }
+
+    function setNoticeBox(elId, type, text) {
+      const el = document.getElementById(elId);
+      if (!text) { el.className = "hidden"; el.innerHTML = ""; return; }
+      if (type === "error") {
+        el.className = "rounded-[10px] border border-[#ebd2cc] border-l-[3px] border-l-[#9e3926] bg-[#fdf8f7] px-3.5 py-2.5 text-[12.5px] font-medium text-[#7f2d1e] flex items-center gap-2";
+        el.innerHTML = `<span class="font-bold">!</span><span>${text}</span>`;
+      } else {
+        el.className = "rounded-[10px] border border-[#dce3df] border-l-[3px] border-l-[#161c19] bg-[#f8f9f7] px-3.5 py-2.5 text-[12.5px] font-medium text-[#161c19] flex items-center gap-2";
+        el.innerHTML = `<span class="w-4 h-4 rounded-full bg-[#161c19] text-white inline-flex items-center justify-center shrink-0">${ICONS.check()}</span><span>${text}</span>`;
+      }
+    }
+
+    function buildQrSvg(seedStr, iconUrl) {
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash + seedStr.charCodeAt(i)) | 0;
+      const size = 21;
+      const qrColor = "#161c19";
+      let rects = "";
+      const isFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+      const isCenter = (r, c) => r >= 7 && r <= 13 && c >= 7 && c <= 13;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (isFinder(r, c) || isCenter(r, c)) continue;
+          if (Math.abs((hash + r * 31 + c * 17 + r * c * 7) % 11) < 5) {
+            rects += `<rect x="${c}" y="${r}" width="0.92" height="0.92" rx="0.28" fill="${qrColor}"/>`;
+          }
+        }
+      }
+      const finder = (x, y) => `
+        <rect x="${x}" y="${y}" width="7" height="7" rx="1.4" fill="${qrColor}"/>
+        <rect x="${x+1}" y="${y+1}" width="5" height="5" rx="0.8" fill="#ffffff"/>
+        <rect x="${x+2}" y="${y+2}" width="3" height="3" rx="0.6" fill="${qrColor}"/>
+      `;
+      return `
+        <svg viewBox="0 0 21 21" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+          <rect width="21" height="21" fill="#ffffff"/>
+          ${finder(0, 0)}${finder(14, 0)}${finder(0, 14)}${rects}
+          <rect x="7.1" y="7.1" width="6.8" height="6.8" rx="1.5" fill="#ffffff" stroke="#e4e8e5" stroke-width="0.35"/>
+          <image href="${iconUrl}" x="7.8" y="7.8" width="5.4" height="5.4" preserveAspectRatio="xMidYMid meet"/>
+        </svg>
+      `;
+    }
+
+    function destroyLeafletMap() {
+      if (state.leafletMap) { state.leafletMap.remove(); state.leafletMap = null; }
+    }
+
+    function makePinIcon(bg, border, svgHtml, labelText, labelColor = "#161c19", labelPos = "bottom") {
+      const circle = `<div class="pin-circle" style="background:${bg}; border: 2px solid ${border};">${svgHtml}</div>`;
+      const label = `<div class="pin-label" style="color:${labelColor}; ${labelPos === 'top' ? 'margin-top:0; margin-bottom:3px;' : ''}">${labelText}</div>`;
+      return L.divIcon({
+        className: "custom-map-pin",
+        iconSize: [74, 54],
+        iconAnchor: [37, labelPos === "top" ? 38 : 16],
+        html: `<div class="pin-wrap">${labelPos === "top" ? label + circle : circle + label}</div>`
+      });
+    }
+
+    function populateMapLayers(map, d, t, isModal = false) {
+      const ev = d.stage_events;
+      const farmPt = [ev.A01.lat, ev.A01.lng];
+      const apcPt = ev.B01 ? [ev.B01.lat, ev.B01.lng] : farmPt;
+      const retailPt = ev.D01 ? [ev.D01.lat, ev.D01.lng] : apcPt;
+
+      const leg1Coords = (d.leg1_gps && d.leg1_gps.length >= 2) ? d.leg1_gps.map(p => [p.lat, p.lng]) : [farmPt, apcPt];
+      const leg2Coords = (d.leg2_gps && d.leg2_gps.length >= 2) ? d.leg2_gps.map(p => [p.lat, p.lng]) : [apcPt, retailPt];
+
+      const crossesSea = (apcPt[0] < 34.0) !== (retailPt[0] < 34.0);
+      const goingWest = retailPt[1] < apcPt[1];
+      const truckSvg = goingWest
+        ? `<span style="display:inline-flex;transform:scaleX(-1);">${MAP_SVG_ICONS.logistics}</span>`
+        : MAP_SVG_ICONS.logistics;
+      const midPt = leg2Coords[Math.floor(leg2Coords.length / 2)] || [(apcPt[0] + retailPt[0]) / 2, (apcPt[1] + retailPt[1]) / 2];
+
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors", minZoom: 6, maxZoom: 18
+      }).addTo(map);
+
+      if (ev.B01) {
+        L.polyline(leg1Coords, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(map);
+        L.polyline(leg1Coords, { color: "#28976b", weight: 4, opacity: 0.95 }).addTo(map);
+      }
+      if (ev.D01) {
+        L.polyline(leg2Coords, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(map);
+        L.polyline(leg2Coords, { color: "#1963bf", weight: 4, opacity: 0.95, dashArray: crossesSea ? "8 6" : null }).addTo(map);
+      }
+
+      const onPin = (tab) => { if (isModal) closeMapModal(); setConsumerTab(tab); };
+      L.marker(farmPt, { icon: makePinIcon("#28976b", "#ffffff", MAP_SVG_ICONS.farm, t.overview.pinFarm, "#161c19", "bottom"), zIndexOffset: 200 }).addTo(map).on("click", () => onPin("farm"));
+      if (ev.B01) L.marker(apcPt, { icon: makePinIcon("#a67c36", "#ffffff", MAP_SVG_ICONS.apc, t.overview.pinAPC, "#161c19", "top"), zIndexOffset: 300 }).addTo(map).on("click", () => onPin("apc"));
+      if (ev.D01) {
+        L.marker(midPt, { icon: makePinIcon("#ffffff", "#1963bf", truckSvg, t.overview.pinLogistics, "#1963bf", "top"), zIndexOffset: 400 }).addTo(map).on("click", () => onPin("logistics"));
+        L.marker(retailPt, { icon: makePinIcon("#09513c", "#ffffff", MAP_SVG_ICONS.retail, t.overview.pinRetail, "#161c19", "bottom"), zIndexOffset: 350 }).addTo(map).on("click", () => onPin("logistics"));
+      }
+
+      const bounds = L.latLngBounds([...leg1Coords, ...leg2Coords]);
+      map.fitBounds(bounds, { padding: isModal ? [60, 60] : [46, 46], maxZoom: 12 });
+      setTimeout(() => map.invalidateSize(), 100);
+    }
+
+    function initLeafletRouteMap(d, t) {
+      destroyLeafletMap();
+      const mapEl = document.getElementById("route-map");
+      if (!mapEl || !d.stage_events.A01) return;
+      const map = L.map("route-map", {
+        zoomControl: true, scrollWheelZoom: false, minZoom: 6,
+        maxBounds: KOREA_BOUNDS, maxBoundsViscosity: 0.9
+      });
+      state.leafletMap = map;
+      populateMapLayers(map, d, t, false);
+    }
+
+    function openMapModal() {
+      if (!state.traceData) return;
+      const t = I18N[state.lang];
+      const hl = state.traceData.harvest_lots;
+      const isEn = state.lang === "EN";
+      document.getElementById("map-modal-title").textContent = t.overview.mapModalTitle;
+      const dest = state.traceData.stage_events.D01 ? (isEn ? state.traceData.stage_events.D01.loc_en : state.traceData.stage_events.D01.loc_ko) : "";
+      document.getElementById("map-modal-sub").textContent = dest ? `${isEn ? hl.origin_en : hl.origin_ko} → ${dest}` : (isEn ? hl.origin_en : hl.origin_ko);
+      document.getElementById("map-modal-close").textContent = t.close;
+      document.getElementById("map-modal-leg1").textContent = t.overview.legendLeg1;
+      document.getElementById("map-modal-leg2").textContent = t.overview.legendLeg2;
+
+      const m = document.getElementById("map-modal");
+      m.classList.remove("hidden"); m.classList.add("flex");
+      if (state.modalLeafletMap) { state.modalLeafletMap.remove(); state.modalLeafletMap = null; }
+      const map = L.map("route-map-modal", {
+        zoomControl: true, scrollWheelZoom: true, minZoom: 6,
+        maxBounds: KOREA_BOUNDS, maxBoundsViscosity: 0.9
+      });
+      state.modalLeafletMap = map;
+      populateMapLayers(map, state.traceData, t, true);
+    }
+
+    function closeMapModal() {
+      const m = document.getElementById("map-modal");
+      m.classList.add("hidden"); m.classList.remove("flex");
+      if (state.modalLeafletMap) { state.modalLeafletMap.remove(); state.modalLeafletMap = null; }
+    }
+
+    // ---- API Loaders ----
+    async function loadLotsList() {
+      const res = await fetch("/api/lots");
+      const json = await res.json();
+      state.lots = json.items || [];
+      populateLotDropdowns();
+    }
+
+    function populateLotDropdowns() {
+      const isEn = state.lang === "EN";
+      const t = I18N[state.lang];
+      const sortedLots = state.lots.filter(l => l.is_sorted);
+      const lotSel = document.getElementById("lot-select");
+      lotSel.innerHTML = sortedLots.map((l, idx) => {
+        const num = pad2(idx + 1);
+        const label = isEn ? `[${num}] ${l.variety_en} · ${l.origin_en}` : `[${num}] ${l.variety_ko} · ${l.origin_short_ko}`;
+        return `<option value="${l.lot_id}" ${l.lot_id === state.selectedLotId ? "selected" : ""}>${label}</option>`;
+      }).join("");
+
+      if (!state.selectedLotId && sortedLots.length > 0) {
+        state.selectedLotId = sortedLots[0].lot_id;
+        state.selectedGrade = sortedLots[0].default_grade || "A";
+        lotSel.value = state.selectedLotId;
+      }
+
+      document.getElementById("grade-select").innerHTML = ["A", "B", "C"].map(g =>
+        `<option value="${g}" ${g === state.selectedGrade ? "selected" : ""}>${t.gradeSelect[g]}</option>`
+      ).join("");
+
+      // APC Lot Selector (Blank default placeholder)
+      const apcSel = document.getElementById("apc-lot-select");
+      const prevApcVal = apcSel.value;
+      apcSel.innerHTML = `<option value="">${t.apcGui.lotPh}</option>` + state.lots.map(l => {
+        const tag = l.is_sorted ? "" : t.apcGui.pendingTag;
+        const name = isEn ? `${l.variety_en} (${l.origin_en})` : `${l.variety_ko} (${l.origin_short_ko})`;
+        return `<option value="${l.lot_id}">${l.lot_id} · ${name}${tag}</option>`;
+      }).join("");
+      if (prevApcVal && state.lots.some(l => l.lot_id === prevApcVal)) {
+        apcSel.value = prevApcVal;
+      }
+      onApcLotChange();
+    }
+
+    async function loadSelectedTrace() {
+      if (!state.selectedLotId) return;
+      const res = await fetch(`/api/trace/${encodeURIComponent(state.selectedLotId)}?grade=${encodeURIComponent(state.selectedGrade)}`);
+      if (!res.ok) return;
+      state.traceData = await res.json();
+      state.lastRefreshedAt = formatTimeNow();
+      renderConsumerView();
+    }
+
+    // ---- i18n Static Form Labels Renderer (100% KO-only or EN-only) ----
+    function renderFormI18n() {
+      const t = I18N[state.lang];
+      const fg = t.farmGui;
+      const ag = t.apcGui;
+      const isEn = state.lang === "EN";
+
+      // Farm GUI
+      document.getElementById("farm-gui-title").textContent = fg.title;
+      document.getElementById("farm-gui-sub").textContent = fg.sub;
+      document.getElementById("farm-sec-info").textContent = fg.secInfo;
+      document.getElementById("farm-sec-harvest").textContent = fg.secHarvest;
+      document.getElementById("lbl-fm-code").textContent = fg.fmCode;
+      document.getElementById("fm-code").placeholder = fg.fmCodePh;
+      document.getElementById("lbl-fm-zip").textContent = fg.fmZip;
+      document.getElementById("lbl-fm-phone").textContent = fg.fmPhone;
+      document.getElementById("fm-phone").placeholder = fg.fmPhonePh;
+      document.getElementById("lbl-fm-fruit").textContent = fg.fmFruit;
+      document.getElementById("lbl-fm-variety").textContent = fg.fmVariety;
+      document.getElementById("lbl-fm-cult").textContent = fg.fmCult;
+      document.getElementById("lbl-fm-qty").textContent = fg.fmQty;
+      document.getElementById("fm-qty").placeholder = fg.fmQtyPh;
+      document.getElementById("lbl-fm-date").textContent = fg.fmDate;
+      document.getElementById("lbl-preview-title").textContent = fg.previewTitle;
+      document.getElementById("lbl-preview-rule").textContent = fg.previewRule;
+      document.getElementById("btn-farm-submit").textContent = fg.submitBtn;
+      document.getElementById("lbl-farm-qr-card").textContent = fg.qrCardTitle;
+      const phEl = document.getElementById("farm-qr-placeholder");
+      if (phEl) phEl.innerHTML = fg.qrPlaceholder;
+      document.getElementById("farm-qr-download").textContent = fg.qrDownload;
+
+      // Preserve selected values when re-rendering select options in current language
+      const zipEl = document.getElementById("fm-zip");
+      const curZip = zipEl.value;
+      zipEl.innerHTML = `<option value="">${fg.fmZipPh}</option>` +
+        REGION_OPTIONS.map(r => `<option value="${r.zip}">${isEn ? r.en : r.ko} (${r.zip})</option>`).join("");
+      zipEl.value = curZip;
+
+      const fruitEl = document.getElementById("fm-fruit");
+      const curFruit = fruitEl.value;
+      fruitEl.innerHTML = `<option value="">${fg.fmFruitPh}</option>` +
+        FRUIT_OPTIONS.map(f => `<option value="${f.value}">${isEn ? f.en : f.ko}</option>`).join("");
+      fruitEl.value = curFruit;
+
+      const varEl = document.getElementById("fm-variety");
+      const curVar = varEl.value;
+      const vList = VARIETIES_BY_FRUIT[curFruit] || [];
+      varEl.innerHTML = `<option value="">${fg.fmVarietyPh}</option>` +
+        vList.map(v => `<option value="${v.en}">${isEn ? v.en : v.ko}</option>`).join("");
+      varEl.value = curVar;
+
+      const cultEl = document.getElementById("fm-cult");
+      const curCult = cultEl.value;
+      cultEl.innerHTML = `<option value="">${fg.fmCultPh}</option>` +
+        `<option value="Organic">${fg.cultOrganic}</option>` +
+        `<option value="Conventional">${fg.cultConventional}</option>`;
+      cultEl.value = curCult;
+
+      updateLotPreview();
+
+      // APC GUI
+      document.getElementById("apc-gui-title").textContent = ag.title;
+      document.getElementById("apc-gui-sub").textContent = ag.sub;
+      document.getElementById("apc-sec-lot").textContent = ag.secLot;
+      document.getElementById("btn-apc-mode-list").textContent = ag.modeList;
+      document.getElementById("btn-apc-mode-scan").textContent = ag.modeScan;
+      document.getElementById("lbl-apc-scan").textContent = ag.scanLabel;
+      document.getElementById("apc-qr-scan").placeholder = ag.scanPh;
+      document.getElementById("lbl-apc-lot").textContent = ag.lotLabel;
+      document.getElementById("apc-sec-grades").textContent = ag.secGrades;
+      document.getElementById("lbl-apc-a").textContent = ag.gradeA;
+      document.getElementById("lbl-apc-b").textContent = ag.gradeB;
+      document.getElementById("lbl-apc-c").textContent = ag.gradeC;
+      document.getElementById("lbl-apc-def").textContent = ag.gradeDef;
+      document.getElementById("apc-qty-a").placeholder = ag.phA;
+      document.getElementById("apc-qty-b").placeholder = ag.phB;
+      document.getElementById("apc-qty-c").placeholder = ag.phC;
+      document.getElementById("apc-qty-def").placeholder = ag.phDef;
+      document.getElementById("btn-apc-submit").textContent = ag.submitBtn;
+
+      // Re-render active notice boxes in current language
+      if (state.lastFarmNotice) {
+        const n = state.lastFarmNotice;
+        setNoticeBox("farm-msg", n.type, n.type === "ok" ? fg.okMsg(n.lotId) : (n.key === "errRequired" ? fg.errRequired : n.raw));
+      }
+      if (state.lastApcNotice) {
+        const n = state.lastApcNotice;
+        setNoticeBox("apc-msg", n.type, n.type === "ok" ? ag.okMsg(n.lotId) : (n.key === "errRequired" ? ag.errRequired : n.raw));
+      }
+
+      if (state.lastApcGrades) renderApcQrCards(state.lastApcGrades);
+    }
+
+    // ---- Consumer View Renderer ----
+    function buildStageRows(stageCodes, labelsMap, events, accentHex, inlineDetailsMap = {}, stepAccentOverrides = {}) {
+      return stageCodes.map((code, idx) => {
+        const ev = events[code];
+        const stepColor = ev ? (stepAccentOverrides[code] || accentHex) : "#cfd6d2";
+        return `
+          <div class="relative flex items-start gap-3.5">
+            ${idx < stageCodes.length - 1 ? `<div class="absolute z-0" style="left:10px; top:13px; bottom:-13px; width:2px; background:#d3dcd6;"></div>` : ""}
+            <div class="flex flex-col items-center shrink-0 pt-0.5">
+              <div class="tnum relative z-10 w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
+                style="background:${stepColor}; color:#ffffff;">${idx + 1}</div>
+            </div>
+            <div class="flex-1 min-w-0 ${idx < stageCodes.length - 1 ? 'pb-5' : 'pb-0.5'}">
+              <div class="flex items-baseline justify-between gap-3 pt-0.5">
+                <span class="text-[13.5px] leading-snug font-semibold ${ev ? 'text-[#161c19]' : 'text-[#9aa49e]'}">${labelsMap[code]}</span>
+                <span class="tnum text-[12px] shrink-0 font-medium text-[#727d77]">${ev ? ev.event_at : "-"}</span>
+              </div>
+              ${inlineDetailsMap[code] || ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function buildEnvSummaryCard({ accentHex, borderHex, shadowRgba, headerText, tempLabel, humiLabel, timeLabel, avgTemp, minTemp, maxTemp, avgHumi, minHumi, maxHumi, duration, footerHtml = "" }) {
+      if (avgTemp == null) return "";
+      return `
+        <div class="tnum mt-2.5 max-w-md rounded-[12px] bg-white p-3.5 space-y-2.5 text-[12px]"
+          style="border: 1px solid ${borderHex}; box-shadow: 0 2px 8px -3px ${shadowRgba};">
+          <div class="flex items-center gap-1.5 font-bold" style="color:${accentHex};">${ICONS.snowflake(accentHex)}<span>${headerText}</span></div>
+          <div class="grid grid-cols-[1fr_1.15fr_0.9fr] items-center pt-2.5 border-t border-[#eef1ef] text-center">
+            <div class="px-1 min-w-0">
+              <div class="text-[10.5px] sm:text-[11px] font-medium text-[#64706a] whitespace-nowrap">${tempLabel}</div>
+              <div class="text-[14px] font-extrabold mt-0.5 whitespace-nowrap" style="color:${accentHex};">${avgTemp}°C</div>
+              <div class="text-[10.5px] font-medium text-[#828d87] mt-0.5 whitespace-nowrap">${minTemp}~${maxTemp}°C</div>
+            </div>
+            <div class="px-1 relative min-w-0">
+              <span class="absolute left-0 top-1/2 -translate-y-1/2 w-px h-8 bg-[#e6ebe8]"></span>
+              <div class="text-[10.5px] sm:text-[11px] font-medium text-[#64706a] whitespace-nowrap">${humiLabel}</div>
+              <div class="text-[14px] font-bold text-[#161c19] mt-0.5 whitespace-nowrap">${avgHumi}%</div>
+              <div class="text-[10.5px] font-medium text-[#828d87] mt-0.5 whitespace-nowrap">${minHumi}~${maxHumi}%</div>
+              <span class="absolute right-0 top-1/2 -translate-y-1/2 w-px h-8 bg-[#e6ebe8]"></span>
+            </div>
+            <div class="px-1 min-w-0">
+              <div class="text-[10.5px] sm:text-[11px] font-medium text-[#64706a] whitespace-nowrap">${timeLabel}</div>
+              <div class="text-[12.5px] sm:text-[13px] font-bold text-[#161c19] mt-1 whitespace-nowrap">${duration}</div>
+            </div>
+          </div>
+          ${footerHtml}
+        </div>
+      `;
+    }
+
+    function renderConsumerView() {
+      const t = I18N[state.lang];
+      const d = state.traceData;
+      if (!d) return;
+      const hl = d.harvest_lots;
+      const isEn = state.lang === "EN";
+
+      document.getElementById("basic-variety").textContent = isEn ? hl.variety_en : hl.variety_ko;
+      document.getElementById("lbl-origin").textContent = t.origin;
+      document.getElementById("lbl-grade").textContent = t.grade;
+      document.getElementById("lbl-cultivation").textContent = t.cultivation;
+      document.getElementById("val-origin").textContent = isEn ? hl.origin_en : hl.origin_ko;
+      document.getElementById("val-cultivation").textContent = isEn ? hl.cultivation_en : hl.cultivation_ko;
+      document.getElementById("val-grade").textContent = t.gradeLabel[d.grade] || d.grade;
+      document.getElementById("basic-status-text").textContent = t.status[d.status_code] || d.status_code;
+      document.getElementById("lbl-trace-id").textContent = t.traceId;
+      document.getElementById("val-trace-id").textContent = d.trace_id;
+      document.getElementById("lbl-last-updated").textContent = `${t.lastUpdated} ${state.lastRefreshedAt}`;
+      document.getElementById("lbl-refresh-btn").textContent = state.isRefreshing ? t.refreshing : t.refresh;
+      document.getElementById("refresh-icon").classList.toggle("is-spinning", state.isRefreshing);
+
+      const fallbackSvg = buildQrSvg(d.trace_id, d.qr_icon);
+      window.__fallbackQrSvg = fallbackSvg;
+      const slotHtml = `<img src="/qr_images/all_45/${d.trace_id}.png" alt="QR" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML = window.__fallbackQrSvg" />`;
+      document.getElementById("qr-svg-slot").innerHTML = slotHtml;
+      document.getElementById("qr-modal-svg").innerHTML = slotHtml;
+      document.getElementById("qr-modal-title").textContent = t.qrModalTitle;
+      document.getElementById("qr-modal-id").textContent = d.trace_id;
+      document.getElementById("qr-modal-close").textContent = t.close;
+
+      ["overview", "farm", "apc", "logistics"].forEach(k => {
+        const btn = document.getElementById(`tab-${k}`);
+        btn.textContent = t.tabs[k];
+        btn.className = state.consumerTab === k
+          ? "py-2 px-1 rounded-[8px] text-[12.5px] font-bold transition text-center truncate cursor-pointer bg-white text-[#161c19] shadow-[0_1px_2px_rgba(22,28,25,0.08)]"
+          : "py-2 px-1 rounded-[8px] text-[12.5px] font-medium transition text-center truncate cursor-pointer text-[#5c6862] hover:text-[#161c19]";
+      });
+
+      const contentEl = document.getElementById("consumer-tab-content");
+      const ev = d.stage_events;
+      const optLabel = isEn ? `Optimal Cold Chain (${d.opt_range})` : `적정 저온 유지 (${d.opt_range})`;
+
+      if (state.consumerTab === "overview") {
+        const gradeStr = t.gradeLabel[d.grade] || d.grade;
+        const s = d.summary;
+        const items = [
+          { targetTab: "farm", title: t.overview.stageFarm, date: s.farm_date, desc: isEn ? s.farm_en : s.farm_ko, meta: null, metaColor: "#28976b", dotBg: "bg-[#28976b] text-white" },
+          { targetTab: "apc", title: t.overview.stageAPC, date: s.apc_date, desc: isEn ? s.apc_en : s.apc_ko, meta: (isEn ? s.apc_meta_en : s.apc_meta_ko).replace("{G}", gradeStr), metaColor: "#a67c36", dotBg: "bg-[#a67c36] text-white" },
+          { targetTab: "logistics", title: t.overview.stageLogistics, date: s.logistics_date, desc: isEn ? s.logistics_en : s.logistics_ko, meta: isEn ? s.logistics_meta_en : s.logistics_meta_ko, metaColor: "#1963bf", dotBg: "bg-[#1963bf] text-white" },
+          { targetTab: "logistics", title: t.overview.stageRetail, date: s.retail_date, desc: isEn ? s.retail_en : s.retail_ko, meta: null, metaColor: "#09513c", dotBg: "bg-[#09513c] text-white" }
+        ];
+        contentEl.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div class="lg:col-span-6 flex flex-col">
+              <div class="space-y-3 flex flex-col h-full">
+                <div class="text-[13px] font-bold text-[#161c19] px-0.5">${t.overview.mapTitle}</div>
+                <div class="soft-panel rounded-[16px] p-2.5 flex-1 flex flex-col justify-between gap-2.5">
+                  <div class="relative w-full flex-1 overflow-hidden rounded-[12px] border border-[#e4e8e5]/80">
+                    <div id="route-map"></div>
+                    <button onclick="openMapModal()" type="button"
+                      class="absolute top-2.5 right-2.5 z-[400] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] bg-white/95 hover:bg-white border border-[#d6ddd9] text-[#161c19] text-[11px] font-bold shadow-sm transition cursor-pointer">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                      <span>${t.overview.mapZoomBtn}</span>
+                    </button>
+                  </div>
+                  <div class="flex items-center justify-center gap-6 py-1 text-[12px] font-medium text-[#56615b]">
+                    <span class="inline-flex items-center gap-2"><span class="w-4 h-[3px] rounded-full bg-[#28976b]"></span>${t.overview.legendLeg1}</span>
+                    <span class="inline-flex items-center gap-2"><span class="w-4 h-[3px] rounded-full bg-[#1963bf]"></span>${t.overview.legendLeg2}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="lg:col-span-6">
+              <div class="space-y-3">
+                <div class="text-[13px] font-bold text-[#161c19] px-0.5">${t.overview.journeyTitle}</div>
+                <div class="relative">
+                  ${items.map((item, idx) => `
+                    <div class="relative flex items-start gap-3.5 ${idx < items.length - 1 ? 'pb-3' : ''}">
+                      ${idx < items.length - 1 ? `<div class="absolute z-0" style="left:10px; top:23px; bottom:-23px; width:2px; background:#d3dcd6;"></div>` : ""}
+                      <div class="flex flex-col items-center shrink-0 pt-3">
+                        <div class="tnum w-[22px] h-[22px] rounded-full flex items-center justify-center text-[10.5px] font-bold z-10 ${item.dotBg}">${ICONS.check()}</div>
+                      </div>
+                      <div onclick="setConsumerTab('${item.targetTab}')"
+                        class="journey-card is-clickable cursor-pointer relative flex-1 rounded-[12px] border border-[#e4e9e6] bg-white px-3.5 py-3 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[13.5px] font-bold text-[#161c19]">${item.title}</span>
+                          <span class="tnum text-[11.5px] font-medium text-[#7a857f] shrink-0">${item.date || ""}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[12.5px] text-[#4f5a54]">${item.desc}</span>
+                          <span class="text-[#9aa49e] shrink-0">${ICONS.chevron()}</span>
+                        </div>
+                        ${item.meta ? `<div class="tnum text-[12px] font-semibold" style="color:${item.metaColor};">${item.meta}</div>` : ""}
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        if (state.mainTab === "consumer") initLeafletRouteMap(d, t);
+      } else {
+        destroyLeafletMap();
+        if (state.consumerTab === "farm") {
+          const fs = d.farm_storage || {};
+          const inline = {};
+          if (ev.A01) {
+            inline.A01 = `
+              <div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">
+                ${ICONS.pin("#28976b")}<span>${isEn ? ev.A01.loc_en : ev.A01.loc_ko}</span>
+              </div>
+              <div class="mt-2.5 max-w-md rounded-[12px] overflow-hidden border border-[#e4e9e6] bg-white shadow-[0_2px_8px_-3px_rgba(22,28,25,0.06)]">
+                <div class="aspect-[4/3] w-full overflow-hidden bg-[#eef2ef]">
+                  <img src="${d.box_photo}" alt="${isEn ? hl.variety_en : hl.variety_ko}" class="w-full h-full object-cover block" />
+                </div>
+                <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white">
+                  <span class="text-[12px] font-bold text-[#161c19] truncate">${t.farm.photoTitle}</span>
+                  <span class="tnum text-[11px] font-medium text-[#64706a] shrink-0">${hl.harvest_date}</span>
+                </div>
+              </div>
+            `;
+          }
+          inline.A02 = buildEnvSummaryCard({
+            accentHex: "#28976b", borderHex: "#c9e4d7", shadowRgba: "rgba(40, 151, 107, 0.1)",
+            headerText: optLabel, tempLabel: t.farm.temp, humiLabel: t.farm.humi, timeLabel: t.farm.storageDuration,
+            avgTemp: fs.avg_temp, minTemp: fs.min_temp, maxTemp: fs.max_temp,
+            avgHumi: fs.avg_humi, minHumi: fs.min_humi, maxHumi: fs.max_humi,
+            duration: isEn ? fs.duration_en : fs.duration_ko
+          });
+          contentEl.innerHTML = `<div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4"><div class="text-[13px] font-bold text-[#161c19]">${t.farm.timelineTitle}</div><div>${buildStageRows(["A01","A02","A03","A04"], t.farm.stages, ev, "#28976b", inline)}</div></div>`;
+        } else if (state.consumerTab === "apc") {
+          const as = d.apc_storage || {};
+          const inline = {};
+          if (ev.B01) inline.B01 = `<div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">${ICONS.pin("#a67c36")}<span>${isEn ? ev.B01.loc_en : ev.B01.loc_ko}</span></div>`;
+          inline.B02 = `<div class="mt-2 inline-flex items-center gap-2.5 rounded-[10px] border border-[#e6eae7] bg-white px-3 py-1.5 text-[12.5px]"><span class="inline-flex items-center gap-1.5 text-[#69746e]">${ICONS.award("#a67c36")}<span>${t.apc.finalGrade}</span></span><span class="px-2 py-0.5 rounded-[6px] bg-[#faf5ea] text-[#8d6728] border border-[#e8d8b8] text-[12px] font-extrabold">${t.gradeLabel[d.grade] || d.grade}</span></div>`;
+          if (ev.B04) {
+            inline.B04 = `<div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">${ICONS.pin("#a67c36")}<span>${isEn ? ev.B04.loc_en : ev.B04.loc_ko}</span></div>` +
+              buildEnvSummaryCard({
+                accentHex: "#a67c36", borderHex: "#e8d8b8", shadowRgba: "rgba(166, 124, 54, 0.1)",
+                headerText: optLabel, tempLabel: t.apc.temp, humiLabel: t.apc.humi, timeLabel: t.apc.storageDuration,
+                avgTemp: as.avg_temp, minTemp: as.min_temp, maxTemp: as.max_temp,
+                avgHumi: as.avg_humi, minHumi: as.min_humi, maxHumi: as.max_humi,
+                duration: isEn ? as.duration_en : as.duration_ko
+              });
+          }
+          contentEl.innerHTML = `<div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4"><div class="text-[13px] font-bold text-[#161c19]">${t.apc.timelineTitle}</div><div>${buildStageRows(["B01","B02","B03","B04","B05","B06"], t.apc.stages, ev, "#a67c36", inline)}</div></div>`;
+        } else {
+          const lg = d.logistics || {};
+          const inline = {};
+          const maxG = lg.max_g_force != null ? Number(lg.max_g_force).toFixed(2) : "1.12";
+          const shockFooter = `
+            <div class="pt-2.5 border-t border-[#eef1ef] flex items-center justify-between gap-2 text-[11.5px]">
+              <span class="inline-flex items-center gap-1.5 font-semibold text-[#4a5550]">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#156947" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>${t.logistics.shockLabel}</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 font-bold text-[#156947]">
+                <span class="px-1.5 py-0.5 rounded-[5px] bg-[#ecf7f2] border border-[#c2e5d6] text-[10.5px]">${t.logistics.shockSafe}</span>
+                <span class="text-[#161c19]">${t.logistics.shockPeak} ${maxG}G</span>
+              </span>
+            </div>
+          `;
+          inline.C01 = buildEnvSummaryCard({
+            accentHex: "#1963bf", borderHex: "#cde0f6", shadowRgba: "rgba(25, 99, 191, 0.09)",
+            headerText: optLabel, tempLabel: t.logistics.temp, humiLabel: t.logistics.humi, timeLabel: t.logistics.transitTime,
+            avgTemp: lg.avg_temp, minTemp: lg.min_temp, maxTemp: lg.max_temp,
+            avgHumi: lg.avg_humi, minHumi: lg.min_humi, maxHumi: lg.max_humi,
+            duration: isEn ? lg.duration_en : lg.duration_ko,
+            footerHtml: shockFooter
+          });
+          if (ev.D01) inline.D01 = `<div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">${ICONS.pin("#09513c")}<span>${isEn ? ev.D01.loc_en : ev.D01.loc_ko}</span></div>`;
+          contentEl.innerHTML = `<div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4"><div class="text-[13px] font-bold text-[#161c19]">${t.logistics.timelineTitle}</div><div>${buildStageRows(["C01","C02","D01"], t.logistics.stages, ev, "#1963bf", inline, { D01: "#09513c" })}</div></div>`;
+        }
+      }
+    }
+
+    // ---- Navigation & Events ----
+    function renderMainNav() {
+      const t = I18N[state.lang];
+      document.getElementById("platform-title").textContent = t.platformTitle;
+      ["consumer", "farm", "apc"].forEach(k => {
+        const btn = document.getElementById(`nav-${k}`);
+        btn.textContent = t.nav[k];
+        btn.className = state.mainTab === k
+          ? "px-3 py-1.5 rounded-[8px] text-[12.5px] font-bold bg-white text-[#156947] shadow-[0_1px_3px_rgba(22,28,25,0.1)] transition cursor-pointer"
+          : "px-3 py-1.5 rounded-[8px] text-[12.5px] font-medium text-[#5c6862] hover:text-[#161c19] transition cursor-pointer";
+        document.getElementById(`panel-${k}`).classList.toggle("hidden", state.mainTab !== k);
+      });
+    }
+
+    function setMainTab(tab) {
+      state.mainTab = tab;
+      renderMainNav();
+      if (tab === "consumer" && state.consumerTab === "overview" && state.traceData) {
+        initLeafletRouteMap(state.traceData, I18N[state.lang]);
+      } else if (tab !== "consumer") {
+        destroyLeafletMap();
+      }
+    }
+
+    function setConsumerTab(tab) { state.consumerTab = tab; renderConsumerView(); }
+
+    function onLangChange() {
+      state.lang = document.getElementById("lang-select").value;
+      renderMainNav();
+      renderFormI18n();
+      populateLotDropdowns();
+      renderConsumerView();
+    }
+
+    async function onLotSelectChange() {
+      state.selectedLotId = document.getElementById("lot-select").value;
+      const matched = state.lots.find(l => l.lot_id === state.selectedLotId);
+      if (matched && matched.default_grade) state.selectedGrade = matched.default_grade;
+      populateLotDropdowns();
+      await loadSelectedTrace();
+    }
+
+    async function onGradeSelectChange() {
+      state.selectedGrade = document.getElementById("grade-select").value;
+      await loadSelectedTrace();
+    }
+
+    async function handleRefresh() {
+      if (state.isRefreshing) return;
+      state.isRefreshing = true;
+      renderConsumerView();
+      await loadSelectedTrace();
+      state.isRefreshing = false;
+      renderConsumerView();
+    }
+
+    // ---- Tab 2: Farm Registration ----
+    function onFarmRegionChange() {
+      updateLotPreview();
+    }
+
+    function onFarmFruitChange() {
+      const isEn = state.lang === "EN";
+      const fg = I18N[state.lang].farmGui;
+      const fruit = document.getElementById("fm-fruit").value;
+      const list = VARIETIES_BY_FRUIT[fruit] || [];
+      document.getElementById("fm-variety").innerHTML = `<option value="">${fg.fmVarietyPh}</option>` +
+        list.map(v => `<option value="${v.en}">${isEn ? v.en : v.ko}</option>`).join("");
+      updateLotPreview();
+    }
+
+    function updateLotPreview() {
+      const fg = I18N[state.lang].farmGui;
+      const fmRaw = document.getElementById("fm-code").value.replace(/\D/g, "");
+      const zip = document.getElementById("fm-zip").value;
+      const phone = document.getElementById("fm-phone").value.trim();
+      const fruit = document.getElementById("fm-fruit").value;
+      const hDate = document.getElementById("fm-date").value;
+      const outEl = document.getElementById("val-lot-preview");
+
+      if (fmRaw.length > 0 && zip && phone && fruit && hDate) {
+        const fm3 = fmRaw.padStart(3, "0").slice(-3);
+        const crop = FRUIT_CROP_CODE[fruit] || "411";
+        const yymmdd = hDate.replace(/-/g, "").slice(2, 8);
+        outEl.textContent = `${fm3}${zip}${crop}${yymmdd}`;
+        outEl.className = "tnum text-[16px] font-extrabold text-[#161c19] tracking-[0.04em] mt-1.5";
+      } else {
+        outEl.textContent = fg.previewEmpty;
+        outEl.className = "tnum text-[12.5px] font-normal text-[#8a958f] mt-1.5";
+      }
+    }
+
+    async function submitFarmHarvest() {
+      const fg = I18N[state.lang].farmGui;
+      const fm = document.getElementById("fm-code").value.replace(/\D/g, "");
+      const zip = document.getElementById("fm-zip").value;
+      const phone = document.getElementById("fm-phone").value.trim();
+      const fruit = document.getElementById("fm-fruit").value;
+      const varietyEn = document.getElementById("fm-variety").value;
+      const cultivation = document.getElementById("fm-cult").value;
+      const qtyRaw = document.getElementById("fm-qty").value;
+      const hDate = document.getElementById("fm-date").value;
+
+      if (!fm || !zip || !phone || !fruit || !varietyEn || !cultivation || !qtyRaw || !hDate) {
+        state.lastFarmNotice = { type: "error", key: "errRequired" };
+        setNoticeBox("farm-msg", "error", fg.errRequired);
+        return;
+      }
+
+      const btn = document.getElementById("btn-farm-submit");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/farm/harvest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            farmer_code: fm, origin_zip: zip, farmer_phone: phone,
+            fruit_type: fruit, variety_en: varietyEn, cultivation,
+            total_qty: parseInt(qtyRaw, 10), harvest_date: hDate
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Error");
+
+        document.getElementById("farm-qr-slot").innerHTML = `<img src="${data.qr_image}" alt="Farm QR" class="w-full h-full object-contain" />`;
+        document.getElementById("farm-qr-id").textContent = data.lot_id;
+        const dl = document.getElementById("farm-qr-download");
+        dl.href = data.qr_image;
+        dl.download = `farm_qr_${data.lot_id}.png`;
+        document.getElementById("farm-qr-meta").classList.remove("hidden");
+
+        state.lastFarmNotice = { type: "ok", lotId: data.lot_id };
+        setNoticeBox("farm-msg", "ok", fg.okMsg(data.lot_id));
+        await loadLotsList();
+      } catch (err) {
+        state.lastFarmNotice = { type: "error", raw: err.message };
+        setNoticeBox("farm-msg", "error", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ---- Tab 3: APC Sorting ----
+    function setApcInputMode(mode) {
+      const isScan = mode === "scan";
+      document.getElementById("apc-mode-list").classList.toggle("hidden", isScan);
+      document.getElementById("apc-mode-scan").classList.toggle("hidden", !isScan);
+
+      const btnList = document.getElementById("btn-apc-mode-list");
+      const btnScan = document.getElementById("btn-apc-mode-scan");
+      const activeCls = "px-3 py-1 rounded-[7px] text-[11.5px] font-bold bg-white text-[#161c19] shadow-xs transition cursor-pointer";
+      const idleCls = "px-3 py-1 rounded-[7px] text-[11.5px] font-semibold text-[#5c6862] hover:text-[#161c19] transition cursor-pointer";
+      btnList.className = isScan ? idleCls : activeCls;
+      btnScan.className = isScan ? activeCls : idleCls;
+
+      if (isScan) {
+        const scanEl = document.getElementById("apc-qr-scan");
+        scanEl.focus();
+      }
+    }
+
+    function applyApcQrScan(silent = false) {
+      const raw = document.getElementById("apc-qr-scan").value.trim();
+      if (!raw) return;
+      const digits = raw.split("-")[0].replace(/\D/g, "");
+      const matched = state.lots.find(l => l.lot_id === raw || (digits.length >= 10 && l.lot_id === digits));
+      if (matched) {
+        document.getElementById("apc-lot-select").value = matched.lot_id;
+        onApcLotChange(true);
+      } else if (!silent) {
+        state.lastApcNotice = { type: "error", raw: state.lang === "EN" ? `ID not found: ${raw}` : `등록된 이력번호를 찾을 수 없습니다: ${raw}` };
+        setNoticeBox("apc-msg", "error", state.lastApcNotice.raw);
+      }
+    }
+
+    function onApcLotChange(fromScan = false) {
+      const ag = I18N[state.lang].apcGui;
+      const lotId = document.getElementById("apc-lot-select").value;
+      const lot = state.lots.find(l => l.lot_id === lotId);
+      const sumEl = document.getElementById("apc-lot-summary");
+      sumEl.innerHTML = lot ? ag.summaryFmt(lot) : "-";
+      if (!fromScan) {
+        document.getElementById("apc-qr-scan").value = lotId || "";
+      }
+    }
+
+    function renderApcQrCards(grades) {
+      const ag = I18N[state.lang].apcGui;
+      const grid = document.getElementById("apc-qr-results");
+      grid.innerHTML = grades.map(g => `
+        <div class="rounded-[16px] border border-[#e2e7e4] bg-white p-4 text-center space-y-3 shadow-[0_2px_8px_-3px_rgba(22,28,25,0.06)]">
+          <div class="text-[13px] font-extrabold text-[#161c19]">${ag.gradeCardTitle(g)}</div>
+          <div class="w-40 h-40 mx-auto rounded-[12px] bg-white p-2 border border-[#ebefec]">
+            <img src="${g.qr_image}" alt="${g.pkg_id}" class="w-full h-full object-contain" />
+          </div>
+          <div class="tnum text-[11px] font-semibold text-[#4a5550] break-all">${g.pkg_id}</div>
+          <div>
+            <a href="${g.qr_image}" download="qr_${g.pkg_id}.png"
+              class="inline-block px-3.5 py-1.5 rounded-[8px] bg-[#161c19] text-white text-[11.5px] font-semibold hover:bg-[#2a332e] transition">
+              ${ag.saveBtn}
+            </a>
+          </div>
+        </div>
+      `).join("");
+      grid.classList.remove("hidden");
+    }
+
+    async function submitApcSorting() {
+      const ag = I18N[state.lang].apcGui;
+      const lotId = document.getElementById("apc-lot-select").value;
+      const qA = document.getElementById("apc-qty-a").value;
+      const qB = document.getElementById("apc-qty-b").value;
+      const qC = document.getElementById("apc-qty-c").value;
+      const qDef = document.getElementById("apc-qty-def").value;
+
+      if (!lotId || qA === "" || qB === "" || qC === "") {
+        state.lastApcNotice = { type: "error", key: "errRequired" };
+        setNoticeBox("apc-msg", "error", ag.errRequired);
+        return;
+      }
+
+      const btn = document.getElementById("btn-apc-submit");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/apc/sort", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lot_id: lotId,
+            qty_a: parseInt(qA, 10),
+            qty_b: parseInt(qB, 10),
+            qty_c: parseInt(qC, 10),
+            qty_defect: qDef === "" ? 0 : parseInt(qDef, 10),
+            base_url: window.location.origin
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Error");
+
+        state.lastApcGrades = data.grades;
+        renderApcQrCards(data.grades);
+        state.lastApcNotice = { type: "ok", lotId };
+        setNoticeBox("apc-msg", "ok", ag.okMsg(lotId));
+        await loadLotsList();
+      } catch (err) {
+        state.lastApcNotice = { type: "error", raw: err.message };
+        setNoticeBox("apc-msg", "error", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ---- Modals ----
+    function openQrModal() { const m = document.getElementById("qr-modal"); m.classList.remove("hidden"); m.classList.add("flex"); }
+    function closeQrModal() { const m = document.getElementById("qr-modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
+    function openPhotoModal() {
+      if (!state.traceData) return;
+      const t = I18N[state.lang];
+      const hl = state.traceData.harvest_lots;
+      const isEn = state.lang === "EN";
+      document.getElementById("photo-modal-img").src = state.traceData.box_photo;
+      document.getElementById("photo-modal-title").textContent = `${isEn ? hl.variety_en : hl.variety_ko} — ${t.farm.photoTitle}`;
+      document.getElementById("photo-modal-sub").textContent = `${isEn ? hl.origin_en : hl.origin_ko} · ${hl.harvest_date}`;
+      document.getElementById("photo-modal-close").textContent = t.close;
+      const m = document.getElementById("photo-modal");
+      m.classList.remove("hidden"); m.classList.add("flex");
+    }
+    function closePhotoModal() { const m = document.getElementById("photo-modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
+
+    async function bootstrap() {
+      renderMainNav();
+      renderFormI18n();
+      await loadLotsList();
+      await loadSelectedTrace();
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>

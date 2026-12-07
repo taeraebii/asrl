@@ -246,3 +246,4 @@ def build_lot_id(spec: dict) -> str:
 
 SPEC_BY_LOT_ID = {build_lot_id(sp): sp for sp in MASTER_LOT_SPECS}
 SPEC_BY_FARMER_CODE = {sp["fm"]: sp for sp in MASTER_LOT_SPECS}
+VARIETY_EN_TO_KO = {sp["variety_en"]: sp["variety_ko"] for sp in MASTER_LOT_SPECS}

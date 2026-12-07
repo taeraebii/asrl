@@ -14,7 +14,10 @@ Run locally:
     uvicorn app:app --host 0.0.0.0 --port 8081 --reload
 """
 
+import base64
 from datetime import datetime
+import hashlib
+import io
 import os
 import sqlite3
 from typing import Optional
@@ -23,12 +26,17 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
+from pydantic import BaseModel
+import qrcode
 
 from catalog import (
     BOX_PHOTO_BY_FRUIT,
     CULTIVATION_KO,
+    MASTER_LOT_SPECS,
     QR_ICON_BY_FRUIT_GRADE,
     SPEC_BY_LOT_ID,
+    VARIETY_EN_TO_KO,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -196,27 +204,36 @@ def list_lots(
         sql += " ORDER BY farmer_code ASC"
 
         rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        sorted_lot_ids = {
+            r[0] for r in conn.execute("SELECT DISTINCT lot_id FROM sorted_lots WHERE is_shippable = 1").fetchall()
+        }
         items = []
         for r in rows:
             sp = SPEC_BY_LOT_ID.get(r["lot_id"], {})
-            fruit_key = sp.get("fruit_key", "apple")
+            zmeta = ZIP_META.get(r["origin_zip"], {})
+            fruit_key = sp.get(
+                "fruit_key",
+                "hwanggeumhyang" if "hwanggeumhyang" in (r["variety"] or "").lower() else FRUIT_TYPE_TO_KEY.get(r["fruit_type"], "apple"),
+            )
             rep_grade = sp.get("rep_grade", "A")
+            is_sorted = r["lot_id"] in sorted_lot_ids
             enriched = {
                 **r,
                 "fruit_key": fruit_key,
-                "variety_ko": sp.get("variety_ko", r["variety"]),
+                "variety_ko": sp.get("variety_ko") or VARIETY_EN_TO_KO.get(r["variety"], r["variety"]),
                 "variety_en": sp.get("variety_en", r["variety"]),
-                "origin_ko": sp.get("origin_ko", r["origin_zip"]),
-                "origin_short_ko": sp.get("origin_short_ko", r["origin_zip"]),
-                "origin_en": sp.get("origin_en", r["origin_zip"]),
+                "origin_ko": sp.get("origin_ko", zmeta.get("origin_ko", r["origin_zip"])),
+                "origin_short_ko": sp.get("origin_short_ko", zmeta.get("origin_short_ko", r["origin_zip"])),
+                "origin_en": sp.get("origin_en", zmeta.get("origin_en", r["origin_zip"])),
                 "cultivation_ko": CULTIVATION_KO.get(r["cultivation"], r["cultivation"]),
                 "cultivation_en": r["cultivation"],
                 "opt_range": sp.get("opt_range", "0~4°C"),
                 "box_photo": BOX_PHOTO_BY_FRUIT.get(fruit_key, ""),
                 "default_grade": rep_grade,
-                "rep_pkg_id": f"{r['lot_id']}-{rep_grade}",
+                "is_sorted": is_sorted,
+                "rep_pkg_id": f"{r['lot_id']}-{rep_grade}" if is_sorted else r["lot_id"],
                 "rep_qr_icon": QR_ICON_BY_FRUIT_GRADE.get(fruit_key, {}).get(rep_grade, ""),
-                "final_stage": "D01",
+                "final_stage": "D01" if sp else ("B02" if is_sorted else r["current_stage"]),
             }
             if q:
                 needle = q.strip().lower()
@@ -270,7 +287,7 @@ def list_qr_items(
                 **r,
                 "fruit_key": fruit_key,
                 "is_representative": 1 if is_rep else 0,
-                "variety_ko": sp.get("variety_ko", r["variety"]),
+                "variety_ko": sp.get("variety_ko") or VARIETY_EN_TO_KO.get(r["variety"], r["variety"]),
                 "variety_en": sp.get("variety_en", r["variety"]),
                 "origin_ko": sp.get("origin_ko", r["origin_zip"]),
                 "origin_short_ko": sp.get("origin_short_ko", r["origin_zip"]),
@@ -395,7 +412,7 @@ def get_trace_detail(
                 "origin_ko": sp.get("origin_ko", lot["origin_zip"]),
                 "origin_short_ko": sp.get("origin_short_ko", lot["origin_zip"]),
                 "origin_en": sp.get("origin_en", lot["origin_zip"]),
-                "variety_ko": sp.get("variety_ko", lot["variety"]),
+                "variety_ko": sp.get("variety_ko") or VARIETY_EN_TO_KO.get(lot["variety"], lot["variety"]),
                 "variety_en": sp.get("variety_en", lot["variety"]),
                 "cultivation_ko": CULTIVATION_KO.get(lot["cultivation"], lot["cultivation"]),
                 "cultivation_en": lot["cultivation"],
@@ -435,6 +452,264 @@ def get_trace_detail(
         }
     finally:
         conn.close()
+
+
+COLORLESS_ICON_BY_FRUIT = {
+    "apple": "apple.png",
+    "chamoe": "koreanmelon.png",
+    "tangerine": "tangerine.png",
+    "hwanggeumhyang": "tangerine.png",
+    "pear": "pear.png",
+    "peach": "peach.png",
+}
+
+FRUIT_TYPE_TO_KEY = {
+    "Apples": "apple",
+    "Korean Melon": "chamoe",
+    "Tangerines": "tangerine",
+    "Pears": "pear",
+    "Peaches": "peach",
+}
+
+FRUIT_TYPE_TO_CROP = {
+    "Apples": "411",
+    "Korean Melon": "222",
+    "Tangerines": "415",
+    "Pears": "412",
+    "Peaches": "413",
+}
+
+ZIP_META = {
+    sp["zip"]: {
+        "origin_ko": sp["origin_ko"],
+        "origin_short_ko": sp["origin_short_ko"],
+        "origin_en": sp["origin_en"],
+        "apc_ko": sp["apc_ko"],
+        "apc_en": sp["apc_en"],
+        "farm_coords": sp["farm_coords"],
+        "apc_coords": sp["apc_coords"],
+    }
+    for sp in MASTER_LOT_SPECS
+}
+
+
+def generate_qr_data_uri(payload: str, icon_filename: str) -> str:
+    """Generate a real scannable QR PNG with centered fruit icon as a data URI."""
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        box_size=8,
+        border=2,
+    )
+    qr.add_data(payload)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#161c19", back_color="white").convert("RGBA")
+
+    icon_path = os.path.join(ASSETS_DIR, "qr_icons", icon_filename)
+    if os.path.exists(icon_path):
+        icon = Image.open(icon_path).convert("RGBA")
+        qr_w, qr_h = img.size
+        icon_size = int(qr_w * 0.24)
+        icon = icon.resize((icon_size, icon_size), Image.Resampling.LANCZOS)
+        pad = 6
+        bg = Image.new("RGBA", (icon_size + pad * 2, icon_size + pad * 2), (255, 255, 255, 255))
+        bg.paste(icon, (pad, pad), icon)
+        pos = ((qr_w - bg.size[0]) // 2, (qr_h - bg.size[1]) // 2)
+        img.paste(bg, pos, bg)
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{b64}"
+
+
+class FarmHarvestRequest(BaseModel):
+    farmer_code: str
+    origin_zip: str
+    farmer_phone: str
+    fruit_type: str
+    variety_en: str
+    variety_ko: Optional[str] = None
+    cultivation: str = "Organic"
+    total_qty: int = 300
+    harvest_date: str
+
+
+class ApcSortRequest(BaseModel):
+    lot_id: str
+    qty_a: int = 24
+    qty_b: int = 20
+    qty_c: int = 12
+    qty_defect: int = 4
+    base_url: Optional[str] = None
+
+
+@app.post("/api/farm/harvest")
+def create_farm_harvest(req: FarmHarvestRequest):
+    fm = "".join(ch for ch in req.farmer_code if ch.isdigit()).zfill(3)[-3:]
+    zip_code = "".join(ch for ch in req.origin_zip if ch.isdigit()).zfill(5)[:5]
+    crop_code = FRUIT_TYPE_TO_CROP.get(req.fruit_type, "411")
+    yymmdd = req.harvest_date.replace("-", "")[2:8]
+    if len(yymmdd) != 6:
+        raise HTTPException(status_code=400, detail="수확 날짜 형식이 올바르지 않습니다 (YYYY-MM-DD).")
+
+    lot_id = f"{fm}{zip_code}{crop_code}{yymmdd}"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    now_sec = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    zmeta = ZIP_META.get(zip_code, {})
+    farm_coords = zmeta.get("farm_coords", (35.6470, 127.5210))
+
+    fruit_key = "hwanggeumhyang" if "hwanggeumhyang" in req.variety_en.lower() else FRUIT_TYPE_TO_KEY.get(req.fruit_type, "apple")
+    icon_file = COLORLESS_ICON_BY_FRUIT.get(fruit_key, "apple.png")
+
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            INSERT INTO harvest_lots (
+                lot_id, origin_zip, farmer_code, crop_code, fruit_type, variety,
+                farmer_phone, cultivation, harvest_no, total_qty,
+                harvest_date, storage_date, storage_out_date, deliver_date, ag_practice,
+                current_stage, protocol_ver, is_test, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, NULL, NULL, NULL, 'A01', 'v4', 0, ?)
+            ON CONFLICT(lot_id) DO UPDATE SET
+                farmer_phone = excluded.farmer_phone,
+                variety = excluded.variety,
+                cultivation = excluded.cultivation,
+                total_qty = excluded.total_qty
+            """,
+            (
+                lot_id, zip_code, fm, crop_code, req.fruit_type, req.variety_en,
+                req.farmer_phone.strip(), req.cultivation, req.total_qty,
+                req.harvest_date, now_sec,
+            ),
+        )
+        tx_hash = hashlib.sha256(f"{lot_id}:A01:{now_str}".encode("utf-8")).hexdigest()
+        existing_a01 = conn.execute(
+            "SELECT event_id FROM stage_events WHERE lot_id = ? AND pkg_id IS NULL AND stage_code = 'A01'",
+            (lot_id,),
+        ).fetchone()
+        if not existing_a01:
+            conn.execute(
+                """
+                INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
+                VALUES (?, NULL, 'A01', ?, ?, ?, NULL, NULL, ?)
+                """,
+                (lot_id, now_str, farm_coords[0], farm_coords[1], tx_hash),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    qr_data_uri = generate_qr_data_uri(lot_id, icon_file)
+    return {
+        "status": "ok",
+        "lot_id": lot_id,
+        "origin_ko": zmeta.get("origin_ko", zip_code),
+        "variety": req.variety_en,
+        "harvest_date": req.harvest_date,
+        "qr_image": qr_data_uri,
+        "icon_file": f"/assets/qr_icons/{icon_file}",
+    }
+
+
+@app.post("/api/apc/sort")
+def create_apc_sorting(req: ApcSortRequest):
+    lot_id = req.lot_id.strip()
+    conn = get_db()
+    try:
+        lot_row = conn.execute("SELECT * FROM harvest_lots WHERE lot_id = ?", (lot_id,)).fetchone()
+        if not lot_row:
+            raise HTTPException(status_code=404, detail=f"등록된 원물 이력번호를 찾을 수 없습니다: {lot_id}")
+        lot = dict(lot_row)
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+        now_sec = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        zmeta = ZIP_META.get(lot["origin_zip"], {})
+        apc_coords = zmeta.get("apc_coords", (35.6540, 127.5150))
+
+        # Update harvest_lots current_stage to B01 (APC receiving completed)
+        conn.execute("UPDATE harvest_lots SET current_stage = 'B01' WHERE lot_id = ?", (lot_id,))
+
+        for code in ("B01", "B02"):
+            exists = conn.execute(
+                "SELECT event_id FROM stage_events WHERE lot_id = ? AND pkg_id IS NULL AND stage_code = ?",
+                (lot_id, code),
+            ).fetchone()
+            if not exists:
+                tx_hash = hashlib.sha256(f"{lot_id}:{code}:{now_str}".encode("utf-8")).hexdigest()
+                conn.execute(
+                    """
+                    INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
+                    VALUES (?, NULL, ?, ?, ?, ?, NULL, NULL, ?)
+                    """,
+                    (lot_id, code, now_str, apc_coords[0], apc_coords[1], tx_hash),
+                )
+
+        sp = SPEC_BY_LOT_ID.get(lot_id, {})
+        fruit_key = sp.get(
+            "fruit_key",
+            "hwanggeumhyang" if "hwanggeumhyang" in lot["variety"].lower() else FRUIT_TYPE_TO_KEY.get(lot["fruit_type"], "apple"),
+        )
+        base_url = (req.base_url or "").rstrip("/")
+
+        # Save defect grade (is_shippable = 0, no consumer QR issued)
+        conn.execute(
+            """
+            INSERT INTO sorted_lots (
+                pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
+                is_shippable, current_stage, sorted_at
+            ) VALUES (?, ?, 'DEFECT', '결점과', ?, 0, 'B02', ?)
+            ON CONFLICT(pkg_id) DO UPDATE SET
+                grade_qty = excluded.grade_qty,
+                sorted_at = excluded.sorted_at
+            """,
+            (f"{lot_id}-DEF", lot_id, req.qty_defect, now_sec),
+        )
+
+        grade_defs = [
+            ("A", "상", req.qty_a, "4"),
+            ("B", "중", req.qty_b, "3"),
+            ("C", "하", req.qty_c, "2"),
+        ]
+        results = []
+        for g_code, g_label, g_qty, suffix in grade_defs:
+            pkg_id = f"{lot_id}-{g_code}"
+            conn.execute(
+                """
+                INSERT INTO sorted_lots (
+                    pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
+                    is_shippable, current_stage, sorted_at
+                ) VALUES (?, ?, ?, ?, ?, 1, 'B02', ?)
+                ON CONFLICT(pkg_id) DO UPDATE SET
+                    grade_qty = excluded.grade_qty,
+                    sorted_at = excluded.sorted_at
+                """,
+                (pkg_id, lot_id, g_code, g_label, g_qty, now_sec),
+            )
+            icon_base = COLORLESS_ICON_BY_FRUIT.get(fruit_key, "apple.png").replace(".png", "")
+            icon_file = f"{icon_base}{suffix}.png"
+            qr_url = f"{base_url}/consumer?id={pkg_id}" if base_url else f"/consumer?id={pkg_id}"
+            results.append({
+                "pkg_id": pkg_id,
+                "grade_code": g_code,
+                "grade_label_ko": g_label,
+                "grade_qty": g_qty,
+                "consumer_url": qr_url,
+                "qr_image": generate_qr_data_uri(qr_url, icon_file),
+                "qr_icon": f"/assets/qr_icons/{icon_file}",
+            })
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "status": "ok",
+        "lot_id": lot_id,
+        "variety": lot["variety"],
+        "sorted_at": now_str,
+        "grades": results,
+    }
 
 
 @app.get("/", response_class=HTMLResponse)

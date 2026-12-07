@@ -52,11 +52,25 @@ AREA_PHONE_PREFIX = {
     "015": "063-625",  # 전북 남원
 }
 
-GRADE_META = [
-    ("A", "상", 120),
-    ("B", "중", 110),
-    ("C", "하", 70),
-]
+# Realistic per-lot harvest & sorting quantities (boxes: A, B, C, DEFECT)
+# Range: 38 ~ 76 boxes per harvest batch (matching 1-ton farm truck & fruit delicacy)
+LOT_QTY_DISTRIBUTION = {
+    "001": (22, 18, 10, 4),  # 54 boxes (홍로 사과)
+    "002": (28, 22, 14, 4),  # 68 boxes (부사 사과)
+    "003": (18, 16, 9, 3),   # 46 boxes (감홍 사과)
+    "004": (26, 20, 12, 4),  # 62 boxes (오복꿀 참외)
+    "005": (19, 17, 9, 3),   # 48 boxes (금싸라기은천 참외)
+    "006": (20, 18, 11, 3),  # 52 boxes (알찬꿀 참외)
+    "007": (32, 24, 15, 5),  # 76 boxes (궁천조생 감귤)
+    "008": (25, 22, 13, 4),  # 64 boxes (흥진조생 감귤)
+    "009": (18, 15, 8, 3),   # 44 boxes (황금향)
+    "010": (24, 19, 11, 4),  # 58 boxes (신고 배)
+    "011": (29, 24, 14, 5),  # 72 boxes (원황 배)
+    "012": (20, 17, 10, 3),  # 50 boxes (신화 배)
+    "013": (15, 13, 7, 3),   # 38 boxes (미백도 복숭아)
+    "014": (18, 15, 9, 3),   # 45 boxes (천중도백도 복숭아)
+    "015": (17, 14, 8, 3),   # 42 boxes (유명 복숭아)
+}
 
 _ROUTE_CACHE: dict[tuple, list[tuple[float, float]]] = {}
 
@@ -281,6 +295,10 @@ def seed_database():
         leg2_track = fetch_road_track_once(sp["apc_coords"], sp["retail_coords"], target_n=28)
 
         # 2. harvest_lots (raw colorless QR stage up to B01 APC receiving)
+        qty_a, qty_b, qty_c, qty_def = LOT_QTY_DISTRIBUTION.get(sp["fm"], (24, 20, 12, 4))
+        total_lot_qty = qty_a + qty_b + qty_c + qty_def
+        grade_meta = [("A", "상", qty_a), ("B", "중", qty_b), ("C", "하", qty_c)]
+
         phone_prefix = AREA_PHONE_PREFIX.get(sp["fm"], "063-210")
         farmer_phone = f"{phone_prefix}-{1000 + idx:04d}"
         cur.execute(
@@ -290,11 +308,11 @@ def seed_database():
                 farmer_phone, cultivation, harvest_no, total_qty,
                 harvest_date, storage_date, storage_out_date, deliver_date, ag_practice,
                 current_stage, protocol_ver, is_test, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 300, ?, ?, ?, ?, NULL, 'B01', 'v4', 0, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, NULL, 'B01', 'v4', 0, ?)
             """,
             (
                 lot_id, sp["zip"], sp["fm"], sp["crop"], sp["fruit_type"], sp["variety_en"],
-                farmer_phone, sp["cultivation"],
+                farmer_phone, sp["cultivation"], total_lot_qty,
                 sp["harvest_date"], a02_dt.strftime("%Y-%m-%d"), a03_dt.strftime("%Y-%m-%d"), a04_dt.strftime("%Y-%m-%d"),
                 fmt_dt_sec(a01_dt),
             ),
@@ -350,8 +368,19 @@ def seed_database():
             track_coords=leg1_track,
         )
 
-        # 3. sorted_lots (B02 split -> 3 colored QR packages) & Post-sorting events/sessions
-        for g_idx, (g_code, g_label, g_qty) in enumerate(GRADE_META):
+        # 3a. sorted_lots defect row (is_shippable = 0, excluded from consumer QR)
+        cur.execute(
+            """
+            INSERT INTO sorted_lots (
+                pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
+                is_shippable, current_stage, sorted_at
+            ) VALUES (?, ?, 'DEFECT', '결점과', ?, 0, 'B02', ?)
+            """,
+            (f"{lot_id}-DEF", lot_id, qty_def, fmt_dt_sec(b02_dt)),
+        )
+
+        # 3b. sorted_lots (B02 split -> 3 colored QR packages) & Post-sorting events/sessions
+        for g_idx, (g_code, g_label, g_qty) in enumerate(grade_meta):
             pkg_id = f"{lot_id}-{g_code}"
             cur.execute(
                 """
