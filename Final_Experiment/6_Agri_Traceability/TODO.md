@@ -64,7 +64,7 @@
 - [✅] FastAPI API 서버 구현 (목록 조회, 단건 이력 조회, 페이지 서빙) 및 API 전체 검증 완료
 
 ### Step 4. 실제 프론트엔드 연동 (`frontend/`)
-- [ ] `frontend/consumer.html` — QR 스캔 시 PIN 없이 바로 열리는 소비자 전용 대시보드
+- [✅] `frontend/consumer.html` — QR 스캔 시 PIN·목록 없이 바로 열리는 반응형 소비자 전용 대시보드 (실제 Leaflet 지도 + `sensor_telemetry` GPS 좌표 연동)
 - [ ] `frontend/dashboard.html` — 통합 대시보드 (1번 Consumer Traceability 목록 선택 + 농가/APC/이송 탭)
 - [ ] 로컬 환경 전체 동작 테스트
 

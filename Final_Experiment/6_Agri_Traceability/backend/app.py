@@ -348,9 +348,28 @@ def get_trace_detail(
             stage_events[code] = d
 
         # Real 3-table SQL JOIN (shipments + transport_runs + sensor_telemetry)
+        # leg_no: 0=FARM_STORAGE, 1=FARM_TO_APC(road), 2=APC_STORAGE, 3=FIELD_DRIVE(road)
         farm_st = _query_segment_stats(conn, lot_id, None, leg_no=0)
-        apc_st = _query_segment_stats(conn, lot_id, pkg_id, leg_no=1)
-        trans_st = _query_segment_stats(conn, lot_id, pkg_id, leg_no=2)
+        leg1_st = _query_segment_stats(conn, lot_id, None, leg_no=1)
+        apc_st = _query_segment_stats(conn, lot_id, pkg_id, leg_no=2)
+        trans_st = _query_segment_stats(conn, lot_id, pkg_id, leg_no=3)
+
+        def _fetch_gps_track(run_id: Optional[str]) -> list[dict]:
+            if not run_id:
+                return []
+            rows = conn.execute(
+                """
+                SELECT lat, lng, temperature, humidity, measured_at
+                FROM sensor_telemetry
+                WHERE run_id = ? AND lat IS NOT NULL AND lng IS NOT NULL
+                ORDER BY measured_at ASC
+                """,
+                (run_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+        leg1_gps = _fetch_gps_track(leg1_st.get("run_id"))
+        leg2_gps = _fetch_gps_track(trans_st.get("run_id"))
 
         latest_stage = "D01" if "D01" in stage_events else lot["current_stage"]
 
@@ -411,6 +430,8 @@ def get_trace_detail(
             "farm_storage": farm_st,
             "apc_storage": apc_st,
             "logistics": trans_st,
+            "leg1_gps": leg1_gps,
+            "leg2_gps": leg2_gps,
         }
     finally:
         conn.close()
