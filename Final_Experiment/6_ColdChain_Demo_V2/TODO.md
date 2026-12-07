@@ -11,6 +11,9 @@
   2. **농가 (Farm)**: 농가 공정(수확·저장·출하) + **노란 플라스틱 수확상자 과일 실물 사진 추가**
   3. **APC**: APC 공정(입고·선별·저장·출하) — **APC 저장소는 APC 내부에 있는 구조로 반영** (외부 저장고 이동 제외)
   4. **이송 (구 '유통' → '이송'으로 명칭 수정)**: APC 출하 → 판매처 운송·도착·입고 이력 및 콜드체인 상태
+- **이력번호(Trace ID) 구성 규칙**
+  - `농가ID(3자리) + 지역번호(5자리) + 품목번호(3자리) + 생성날짜(6자리, YYMMDD) - 등급(1자리)`
+  - 예: `00155630411261118-A` (`001` 농가 + `55630` 장수읍 + `411` 사과 + `261118` 날짜 + `-A` 상등급)
 - **목업 데이터 원칙**
   - 기존 운영 DB 대신 **독립 SQLite 목업 DB** 사용
   - 모든 배치 데이터는 **최종 단계(`D01 판매처 입고 완료`)까지 완료된 건으로만** 구성
@@ -25,18 +28,18 @@
 
 ---
 
-## 2. 품목·산지 및 QR 구성 (15개 배치 / 총 45개 QR / 시연 대표 15개 QR)
+## 2. 시연용 15개 배치 마스터 기준표 (품목·산지·품종·QR)
 
 - 5품목 × 3산지 = **15개 배치** × 선별 등급(상·중·하) = **총 45개 QR** 생성·지원
 - 교수님 시연 시에는 각 배치별 대표 등급 1개씩(품목당 상·중·하 1개씩 배정) **총 15개 대표 QR** 제시
 
-| 품목 (aT 코드) | 산지 1 (대표: 상) | 산지 2 (대표: 중) | 산지 3 (대표: 하) | 농가 실물 사진 |
+| 품목 (aT 코드) | 농가 1 · 품종 (대표: 상/빨강) | 농가 2 · 품종 (대표: 중/주황) | 농가 3 · 품종 (대표: 하/초록) | 농가 실물 사진 |
 | :--- | :--- | :--- | :--- | :--- |
-| **사과 (411)** | 전북 장수 | 전북 무주 | 경북 청송 | `assets/farm_boxes/apple_box.jpg` |
-| **참외 (222)** | 경북 성주 | 경북 칠곡 | 경북 김천 | `assets/farm_boxes/chamoe_box.jpg` |
-| **감귤 (415)** | 제주 서귀포 | 제주 제주시 | 제주 남원 | `assets/farm_boxes/tangerine_box.jpg` |
-| **배 (412)** | 전남 나주 | 충남 천안 | 경기 안성 | `assets/farm_boxes/pear_box.jpg` |
-| **복숭아 (413)** | 충북 영동 | 경북 경산 | 전북 남원 | `assets/farm_boxes/peach_box.jpg` |
+| **사과 (411)** | 전북 장수 · 홍로 (`Hongro`) | 전북 무주 · 부사 (`Fuji`) | 경북 청송 · 감홍 (`Gamhong`) | `apple_box.jpg` |
+| **참외 (222)** | 경북 성주 · 오복꿀 (`Obok-kkul`) | 경북 칠곡 · 금싸라기은천 (`Geumssaragi Euncheon`) | 경북 김천 · 알찬꿀 (`Alchan-kkul`) | `chamoe_box.jpg` |
+| **감귤 (415)** | 제주 서귀포시 중문동 · 궁천조생 (`Miyagawa Wase`) | 제주 제주시 애월읍 · 흥진조생 (`Okitsu Wase`) | 제주 서귀포시 남원읍 · 황금향 (`Hwanggeumhyang`) | `tangerine_box.jpg`, `hwanggeumhyang_box.jpg` |
+| **배 (412)** | 전남 나주 · 신고 (`Shingo`) | 충남 천안 · 원황 (`Wonhwang`) | 경기 안성 · 신화 (`Sinhwa`) | `pear_box.jpg` |
+| **복숭아 (413)** | 충북 영동 · 미백도 (`Mibaekdo`) | 경북 경산 · 천중도백도 (`Cheonjungdo Baekdo`) | 전북 남원 · 유명 (`Yumyeong`) | `peach_box.jpg` |
 
 ---
 
@@ -48,12 +51,13 @@
 - [✅] `1_PC_QR_Generators`에서 QR 중앙 과일 아이콘 PNG 20개 → `assets/qr_icons/` 복사
 - [✅] 농가 탭용 노란 플라스틱 수확상자 과일 실물 사진 5장 생성 → `assets/farm_boxes/` 저장
 - [✅] `TODO.md` 작업 체크리스트 작성
-- [ ] **1차 커밋 & GitHub 푸시 (직접 진행)**
+- [✅] **1차 커밋 & GitHub 푸시 (직접 진행)**
 
 ### Step 2. HTML 프로토타입 제작 (`prototype/`)
-- [ ] 참고 파일 확인 (`C:\Users\user\.gemini\antigravity\brain\12339883-6f64-44f2-8327-fe0f04ead372\consumer_traceability_prototype.html`)
-- [ ] 요구사항(소비자 4탭: 전체 이력·농가·APC[내부저장]·이송[구 유통], 노란 상자 사진, 15개 산지 D01 최종완료 데이터)을 반영한 새 프로토타입 HTML 제작
-- [ ] 브라우저에서 UI/UX 확인 및 피드백 반영
+- [✅] 참고 파일 확인 (`C:\Users\user\.gemini\antigravity\brain\12339883-6f64-44f2-8327-fe0f04ead372\consumer_traceability_prototype.html`)
+- [✅] 요구사항(소비자 4탭: 전체 이력·농가·APC[내부저장]·이송[구 유통], 노란 상자 사진, 15개 산지 D01 최종완료 데이터)을 반영한 새 프로토타입 HTML 제작 (`prototype/consumer_traceability.html`)
+- [✅] 브라우저에서 UI/UX 확인 및 피드백 반영
+- [✅] hwanggeumhyang_box.jpg 생성
 
 ### Step 3. 백엔드 + 목업 전용 SQLite DB 구축 (`backend/`)
 - [ ] SQLite 스키마 설계 및 15개 배치 × 3등급(45건) 최종완료 목업 데이터 시드 스크립트 작성
