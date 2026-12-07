@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>농산물 이력추적 대표 15종 QR 시트</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 20px 40px;
+      font-family: "Pretendard", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f5f7f5;
+      color: #161c19;
+    }
+    .wrap { max-width: 1060px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #ffffff;
+      border: 1px solid #e2e7e4;
+      border-radius: 16px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+    .topbar h1 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .topbar p { margin: 4px 0 0; font-size: 12.5px; color: #5c6862; }
+    .url-chip {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: #f2f5f3;
+      border: 1px solid #dfe5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: #2f3b35;
+    }
+    .btn-print {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 10px;
+      background: #156947;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-print:hover { background: #0f5438; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e7e4;
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .idx {
+      font-size: 12px;
+      font-weight: 800;
+      color: #64706a;
+      font-variant-numeric: tabular-nums;
+    }
+    .grade-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+    .qr-box {
+      width: 184px;
+      height: 184px;
+      margin: 4px auto 10px;
+      padding: 6px;
+      border-radius: 12px;
+      border: 1px solid #edf0ee;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .title-ko { font-size: 14.5px; font-weight: 800; color: #161c19; }
+    .meta { font-size: 11.5px; color: #5c6862; margin-top: 2px; }
+    .pkg-id {
+      margin-top: 8px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: #f6f8f6;
+      border: 1px solid #e6eae7;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: #36413b;
+      word-break: break-all;
+    }
+    .open-link {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #156947;
+      text-decoration: none;
+    }
+    .open-link:hover { text-decoration: underline; }
+
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .topbar { border: none; padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid #d5dcd8; border-radius: 0; }
+      .btn-print, .open-link { display: none !important; }
+      .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+      .card { padding: 10px; border-radius: 10px; }
+      .qr-box { width: 148px; height: 148px; margin: 2px auto 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>농산물 이력추적 시연용 대표 15종 QR 시트</h1>
+        <p>5개 품목 × 3개 품종·산지 (과일별 상·중·하 등급 균형 배분) · 스마트폰 카메라로 스캔하면 소비자 이력 화면이 바로 열립니다.</p>
+        <span class="url-chip">Base URL: http://localhost:8081</span>
+      </div>
+      <button class="btn-print" onclick="window.print()">인쇄 / PDF 저장</button>
+    </div>
+    <div class="grid">
+      
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#01</span>
+                <span class="grade-pill" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;">
+                  상 · Grade A
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/01_홍로사과_상_00155630411260910-A.png" alt="00155630411260910-A" />
+              </div>
+              <div class="title-ko">홍로 사과</div>
+              <div class="meta">전북 장수 · Hongro Apple</div>
+              <div class="pkg-id">00155630411260910-A</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00155630411260910-A" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#02</span>
+                <span class="grade-pill" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                  중 · Grade B
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/02_부사사과_중_00255518411261102-B.png" alt="00255518411261102-B" />
+              </div>
+              <div class="title-ko">부사 사과</div>
+              <div class="meta">전북 무주 · Fuji Apple</div>
+              <div class="pkg-id">00255518411261102-B</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00255518411261102-B" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#03</span>
+                <span class="grade-pill" style="background:#f0fdf4;border-color:#bbf7d0;color:#15803d;">
+                  하 · Grade C
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/03_감홍사과_하_00337426411261015-C.png" alt="00337426411261015-C" />
+              </div>
+              <div class="title-ko">감홍 사과</div>
+              <div class="meta">경북 청송 · Gamhong Apple</div>
+              <div class="pkg-id">00337426411261015-C</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00337426411261015-C" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#04</span>
+                <span class="grade-pill" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;">
+                  상 · Grade A
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/04_오복꿀참외_상_00440035222260514-A.png" alt="00440035222260514-A" />
+              </div>
+              <div class="title-ko">오복꿀 참외</div>
+              <div class="meta">경북 성주 · Obok-kkul Korean Melon</div>
+              <div class="pkg-id">00440035222260514-A</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00440035222260514-A" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#05</span>
+                <span class="grade-pill" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                  중 · Grade B
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/05_금싸라기은천참외_중_00539890222260525-B.png" alt="00539890222260525-B" />
+              </div>
+              <div class="title-ko">금싸라기은천 참외</div>
+              <div class="meta">경북 칠곡 · Geumssaragi Euncheon Korean Melon</div>
+              <div class="pkg-id">00539890222260525-B</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00539890222260525-B" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#06</span>
+                <span class="grade-pill" style="background:#f0fdf4;border-color:#bbf7d0;color:#15803d;">
+                  하 · Grade C
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/06_알찬꿀참외_하_00639511222260605-C.png" alt="00639511222260605-C" />
+              </div>
+              <div class="title-ko">알찬꿀 참외</div>
+              <div class="meta">경북 김천 · Alchan-kkul Korean Melon</div>
+              <div class="pkg-id">00639511222260605-C</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00639511222260605-C" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#07</span>
+                <span class="grade-pill" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;">
+                  상 · Grade A
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/07_궁천조생감귤_상_00763584415261112-A.png" alt="00763584415261112-A" />
+              </div>
+              <div class="title-ko">궁천조생 감귤</div>
+              <div class="meta">제주 서귀포 · Miyagawa Wase Tangerine</div>
+              <div class="pkg-id">00763584415261112-A</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00763584415261112-A" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#08</span>
+                <span class="grade-pill" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                  중 · Grade B
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/08_흥진조생감귤_중_00863140415261122-B.png" alt="00863140415261122-B" />
+              </div>
+              <div class="title-ko">흥진조생 감귤</div>
+              <div class="meta">제주 제주시 · Okitsu Wase Tangerine</div>
+              <div class="pkg-id">00863140415261122-B</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00863140415261122-B" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#09</span>
+                <span class="grade-pill" style="background:#f0fdf4;border-color:#bbf7d0;color:#15803d;">
+                  하 · Grade C
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/09_황금향_하_00963616415261201-C.png" alt="00963616415261201-C" />
+              </div>
+              <div class="title-ko">황금향</div>
+              <div class="meta">제주 서귀포시 남원읍 · Hwanggeumhyang</div>
+              <div class="pkg-id">00963616415261201-C</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=00963616415261201-C" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#10</span>
+                <span class="grade-pill" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;">
+                  상 · Grade A
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/10_신고배_상_01058215412261018-A.png" alt="01058215412261018-A" />
+              </div>
+              <div class="title-ko">신고 배</div>
+              <div class="meta">전남 나주 · Shingo Pear</div>
+              <div class="pkg-id">01058215412261018-A</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=01058215412261018-A" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#11</span>
+                <span class="grade-pill" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                  중 · Grade B
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/11_원황배_중_01131020412260902-B.png" alt="01131020412260902-B" />
+              </div>
+              <div class="title-ko">원황 배</div>
+              <div class="meta">충남 천안 · Wonhwang Pear</div>
+              <div class="pkg-id">01131020412260902-B</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=01131020412260902-B" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#12</span>
+                <span class="grade-pill" style="background:#f0fdf4;border-color:#bbf7d0;color:#15803d;">
+                  하 · Grade C
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/12_신화배_하_01217548412260918-C.png" alt="01217548412260918-C" />
+              </div>
+              <div class="title-ko">신화 배</div>
+              <div class="meta">경기 안성 · Sinhwa Pear</div>
+              <div class="pkg-id">01217548412260918-C</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=01217548412260918-C" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#13</span>
+                <span class="grade-pill" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;">
+                  상 · Grade A
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/13_미백도복숭아_상_01329140413260724-A.png" alt="01329140413260724-A" />
+              </div>
+              <div class="title-ko">미백도 복숭아</div>
+              <div class="meta">충북 영동 · Mibaekdo Peach</div>
+              <div class="pkg-id">01329140413260724-A</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=01329140413260724-A" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#14</span>
+                <span class="grade-pill" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                  중 · Grade B
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/14_천중도백도복숭아_중_01438430413260808-B.png" alt="01438430413260808-B" />
+              </div>
+              <div class="title-ko">천중도백도 복숭아</div>
+              <div class="meta">경북 경산 · Cheonjungdo Baekdo Peach</div>
+              <div class="pkg-id">01438430413260808-B</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=01438430413260808-B" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+            <div class="card">
+              <div class="card-head">
+                <span class="idx">#15</span>
+                <span class="grade-pill" style="background:#f0fdf4;border-color:#bbf7d0;color:#15803d;">
+                  하 · Grade C
+                </span>
+              </div>
+              <div class="qr-box">
+                <img src="representative_15/15_유명복숭아_하_01555780413260818-C.png" alt="01555780413260818-C" />
+              </div>
+              <div class="title-ko">유명 복숭아</div>
+              <div class="meta">전북 남원 · Yumyeong Peach</div>
+              <div class="pkg-id">01555780413260818-C</div>
+              <a class="open-link" href="http://localhost:8081/consumer?id=01555780413260818-C" target="_blank" rel="noopener">소비자 화면 열기 ↗</a>
+            </div>
+            
+    </div>
+  </div>
+</body>
+</html>
