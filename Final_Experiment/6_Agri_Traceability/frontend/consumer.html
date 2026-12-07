@@ -943,18 +943,28 @@
         </div>
       `;
 
-      inline.A02 = buildEnvSummaryCard({
-        accentHex: "#28976b", borderHex: "#c9e4d7", shadowRgba: "rgba(40, 151, 107, 0.1)",
-        headerText: optLabel, tempLabel: t.farm.temp, humiLabel: t.farm.humi, timeLabel: t.farm.storageDuration,
-        avgTemp: fs.avg_temp, minTemp: fs.min_temp, maxTemp: fs.max_temp,
-        avgHumi: fs.avg_humi, minHumi: fs.min_humi, maxHumi: fs.max_humi,
-        duration: isEn ? fs.duration_en : fs.duration_ko
-      });
+      if (ev.A02) {
+        inline.A02 = buildEnvSummaryCard({
+          accentHex: "#28976b", borderHex: "#c9e4d7", shadowRgba: "rgba(40, 151, 107, 0.1)",
+          headerText: optLabel, tempLabel: t.farm.temp, humiLabel: t.farm.humi, timeLabel: t.farm.storageDuration,
+          avgTemp: fs.avg_temp, minTemp: fs.min_temp, maxTemp: fs.max_temp,
+          avgHumi: fs.avg_humi, minHumi: fs.min_humi, maxHumi: fs.max_humi,
+          duration: isEn ? fs.duration_en : fs.duration_ko
+        });
+      }
+
+      const farmStages = ev.A02 ? ["A01", "A02", "A03", "A04"] : ["A01", "A04"];
+      const skipBadge = !ev.A02
+        ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#eef4f0] border border-[#d6e4dc] text-[11px] font-semibold text-[#3f574b]">${isEn ? "Direct Shipment (No Farm Storage)" : "농가 저장소 미경유 · 당일 출하"}</span>`
+        : "";
 
       return `
         <div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4">
-          <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.farm.timelineTitle}</div>
-          <div>${buildStageRows(["A01", "A02", "A03", "A04"], t.farm.stages, ev, "#28976b", inline)}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.farm.timelineTitle}</div>
+            ${skipBadge}
+          </div>
+          <div>${buildStageRows(farmStages, t.farm.stages, ev, "#28976b", inline)}</div>
         </div>
       `;
     }
@@ -977,23 +987,33 @@
           <span class="px-2 py-0.5 rounded-[6px] bg-[#faf5ea] text-[#8d6728] border border-[#e8d8b8] text-[12px] font-extrabold leading-tight">${t.gradeLabel[d.grade] || d.grade}</span>
         </div>
       `;
-      inline.B04 = `
-        <div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">
-          ${ICONS.pin("#a67c36")}<span>${isEn ? ev.B04.loc_en : ev.B04.loc_ko}</span>
-        </div>
-        ${buildEnvSummaryCard({
-          accentHex: "#a67c36", borderHex: "#e8d8b8", shadowRgba: "rgba(166, 124, 54, 0.1)",
-          headerText: optLabel, tempLabel: t.apc.temp, humiLabel: t.apc.humi, timeLabel: t.apc.storageDuration,
-          avgTemp: as.avg_temp, minTemp: as.min_temp, maxTemp: as.max_temp,
-          avgHumi: as.avg_humi, minHumi: as.min_humi, maxHumi: as.max_humi,
-          duration: isEn ? as.duration_en : as.duration_ko
-        })}
-      `;
+      if (ev.B04) {
+        inline.B04 = `
+          <div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">
+            ${ICONS.pin("#a67c36")}<span>${isEn ? ev.B04.loc_en : ev.B04.loc_ko}</span>
+          </div>
+          ${buildEnvSummaryCard({
+            accentHex: "#a67c36", borderHex: "#e8d8b8", shadowRgba: "rgba(166, 124, 54, 0.1)",
+            headerText: optLabel, tempLabel: t.apc.temp, humiLabel: t.apc.humi, timeLabel: t.apc.storageDuration,
+            avgTemp: as.avg_temp, minTemp: as.min_temp, maxTemp: as.max_temp,
+            avgHumi: as.avg_humi, minHumi: as.min_humi, maxHumi: as.max_humi,
+            duration: isEn ? as.duration_en : as.duration_ko
+          })}
+        `;
+      }
+
+      const apcStages = ev.B04 ? ["B01", "B02", "B03", "B04", "B05", "B06"] : ["B01", "B02", "B03", "B06"];
+      const skipBadge = !ev.B04
+        ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#faf5ea] border border-[#e8d8b8] text-[11px] font-semibold text-[#7d5b24]">${isEn ? "Direct Shipment (No APC Storage)" : "APC 저장소 미경유 · 당일 출하"}</span>`
+        : "";
 
       return `
         <div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4">
-          <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.apc.timelineTitle}</div>
-          <div>${buildStageRows(["B01", "B02", "B03", "B04", "B05", "B06"], t.apc.stages, ev, "#a67c36", inline)}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.apc.timelineTitle}</div>
+            ${skipBadge}
+          </div>
+          <div>${buildStageRows(apcStages, t.apc.stages, ev, "#a67c36", inline)}</div>
         </div>
       `;
     }

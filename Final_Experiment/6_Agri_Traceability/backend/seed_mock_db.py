@@ -72,6 +72,18 @@ LOT_QTY_DISTRIBUTION = {
     "015": (17, 14, 8, 3),   # 42 boxes (유명 복숭아)
 }
 
+# Storage skip patterns per lot: (skip_farm_storage, skip_apc_storage)
+# Default (not listed): uses both farm & APC cold storage
+STORAGE_SKIP_MAP = {
+    "005": (True, False),   # 금싸라기은천 참외: 농가 저장소 스킵
+    "006": (False, True),   # 알찬꿀 참외: APC 저장소 스킵
+    "008": (True, False),   # 흥진조생 감귤: 농가 저장소 스킵
+    "011": (False, True),   # 원황 배: APC 저장소 스킵
+    "013": (True, True),    # 미백도 복숭아: 농가·APC 저장소 모두 스킵 (당일 직송)
+    "014": (True, False),   # 천중도백도 복숭아: 농가 저장소 스킵
+    "015": (True, True),    # 유명 복숭아: 농가·APC 저장소 모두 스킵 (당일 직송)
+}
+
 _ROUTE_CACHE: dict[tuple, list[tuple[float, float]]] = {}
 
 
@@ -280,11 +292,18 @@ def seed_database():
         lot_id = build_lot_id(sp)
         base_day = datetime.strptime(sp["harvest_date"], "%Y-%m-%d")
 
+        skip_farm, skip_apc = STORAGE_SKIP_MAP.get(sp["fm"], (False, False))
+
         # Farm timeline (A01 ~ A04)
         a01_dt = base_day.replace(hour=8, minute=30)
-        a02_dt = base_day.replace(hour=11, minute=0)
-        a03_dt = a02_dt + timedelta(hours=sp["farm_hours"])
-        a04_dt = a03_dt + timedelta(minutes=35)
+        if skip_farm:
+            a02_dt = None
+            a03_dt = None
+            a04_dt = a01_dt + timedelta(minutes=90)
+        else:
+            a02_dt = base_day.replace(hour=11, minute=0)
+            a03_dt = a02_dt + timedelta(hours=sp["farm_hours"])
+            a04_dt = a03_dt + timedelta(minutes=35)
 
         # APC common stages (B01 ~ B02)
         b01_dt = a04_dt + timedelta(minutes=55)
@@ -313,7 +332,10 @@ def seed_database():
             (
                 lot_id, sp["zip"], sp["fm"], sp["crop"], sp["fruit_type"], sp["variety_en"],
                 farmer_phone, sp["cultivation"], total_lot_qty,
-                sp["harvest_date"], a02_dt.strftime("%Y-%m-%d"), a03_dt.strftime("%Y-%m-%d"), a04_dt.strftime("%Y-%m-%d"),
+                sp["harvest_date"],
+                a02_dt.strftime("%Y-%m-%d") if a02_dt else None,
+                a03_dt.strftime("%Y-%m-%d") if a03_dt else None,
+                a04_dt.strftime("%Y-%m-%d"),
                 fmt_dt_sec(a01_dt),
             ),
         )
@@ -321,12 +343,17 @@ def seed_database():
         # 4a. stage_events for A01 ~ B02 (pkg_id = NULL, shared raw lot)
         common_events = [
             ("A01", a01_dt, sp["farm_coords"][0], sp["farm_coords"][1], None, None),
-            ("A02", a02_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
-            ("A03", a03_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
+        ]
+        if not skip_farm:
+            common_events.extend([
+                ("A02", a02_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
+                ("A03", a03_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
+            ])
+        common_events.extend([
             ("A04", a04_dt, sp["farm_coords"][0], sp["farm_coords"][1], None, None),
             ("B01", b01_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
             ("B02", b02_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
-        ]
+        ])
         for code, dt_val, lat, lng, temp, humi in common_events:
             cur.execute(
                 """
@@ -336,21 +363,22 @@ def seed_database():
                 (lot_id, code, fmt_dt(dt_val), lat, lng, temp, humi, make_hash(f"{lot_id}:LOT:{code}:{dt_val}")),
             )
 
-        # 5~7a. Farm Cold Storage Session (leg_no=0, pkg_id=NULL)
-        insert_fdt_session(
-            cur=cur,
-            run_id=f"RUN-{lot_id}-FARM",
-            device_id=sp["device_id"],
-            run_type="FARM_STORAGE",
-            leg_no=0,
-            lot_id=lot_id,
-            pkg_id=None,
-            start_dt=a02_dt,
-            end_dt=a03_dt,
-            temp_tuple=sp["farm_temp"],
-            humi_tuple=sp["farm_humi"],
-            track_coords=[sp["farm_coords"]] * 8,
-        )
+        # 5~7a. Farm Cold Storage Session (leg_no=0, pkg_id=NULL) — skipped when skip_farm=True
+        if not skip_farm:
+            insert_fdt_session(
+                cur=cur,
+                run_id=f"RUN-{lot_id}-FARM",
+                device_id=sp["device_id"],
+                run_type="FARM_STORAGE",
+                leg_no=0,
+                lot_id=lot_id,
+                pkg_id=None,
+                start_dt=a02_dt,
+                end_dt=a03_dt,
+                temp_tuple=sp["farm_temp"],
+                humi_tuple=sp["farm_humi"],
+                track_coords=[sp["farm_coords"]] * 8,
+            )
 
         # 5~7b. Leg 1 Road Transport: Farm -> APC (leg_no=1, pkg_id=NULL, real road GPS in sensor_telemetry)
         insert_fdt_session(
@@ -394,22 +422,32 @@ def seed_database():
 
             offset_min = g_idx * 10
             b03_dt = b02_dt + timedelta(minutes=55 + offset_min)
-            b04_dt = b03_dt + timedelta(minutes=15)
-            b05_dt = b04_dt + timedelta(hours=sp["apc_hours"])
-            b06_dt = b05_dt + timedelta(minutes=40)
+            if skip_apc:
+                b04_dt = None
+                b05_dt = None
+                b06_dt = b03_dt + timedelta(minutes=35)
+            else:
+                b04_dt = b03_dt + timedelta(minutes=15)
+                b05_dt = b04_dt + timedelta(hours=sp["apc_hours"])
+                b06_dt = b05_dt + timedelta(minutes=40)
             c01_dt = b06_dt + timedelta(minutes=20)
             c02_dt = c01_dt + timedelta(hours=sp["trans_hours"])
             d01_dt = c02_dt + timedelta(minutes=25)
 
             pkg_events = [
                 ("B03", b03_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
-                ("B04", b04_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
-                ("B05", b05_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
+            ]
+            if not skip_apc:
+                pkg_events.extend([
+                    ("B04", b04_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
+                    ("B05", b05_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
+                ])
+            pkg_events.extend([
                 ("B06", b06_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
                 ("C01", c01_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["trans_temp"][0], sp["trans_humi"][0]),
                 ("C02", c02_dt, sp["retail_coords"][0], sp["retail_coords"][1], sp["trans_temp"][0], sp["trans_humi"][0]),
                 ("D01", d01_dt, sp["retail_coords"][0], sp["retail_coords"][1], None, None),
-            ]
+            ])
             for code, dt_val, lat, lng, temp, humi in pkg_events:
                 cur.execute(
                     """
@@ -419,21 +457,22 @@ def seed_database():
                     (lot_id, pkg_id, code, fmt_dt(dt_val), lat, lng, temp, humi, make_hash(f"{pkg_id}:{code}:{dt_val}")),
                 )
 
-            # APC Internal Cold Storage Session (leg_no=2, per pkg_id)
-            insert_fdt_session(
-                cur=cur,
-                run_id=f"RUN-{pkg_id}-APC",
-                device_id=sp["device_id"],
-                run_type="APC_STORAGE",
-                leg_no=2,
-                lot_id=lot_id,
-                pkg_id=pkg_id,
-                start_dt=b04_dt,
-                end_dt=b05_dt,
-                temp_tuple=sp["apc_temp"],
-                humi_tuple=sp["apc_humi"],
-                track_coords=[sp["apc_coords"]] * 8,
-            )
+            # APC Internal Cold Storage Session (leg_no=2, per pkg_id) — skipped when skip_apc=True
+            if not skip_apc:
+                insert_fdt_session(
+                    cur=cur,
+                    run_id=f"RUN-{pkg_id}-APC",
+                    device_id=sp["device_id"],
+                    run_type="APC_STORAGE",
+                    leg_no=2,
+                    lot_id=lot_id,
+                    pkg_id=pkg_id,
+                    start_dt=b04_dt,
+                    end_dt=b05_dt,
+                    temp_tuple=sp["apc_temp"],
+                    humi_tuple=sp["apc_humi"],
+                    track_coords=[sp["apc_coords"]] * 8,
+                )
 
             # Leg 2 Road Transport: APC -> Retail (leg_no=3, per pkg_id, real road GPS in sensor_telemetry)
             insert_fdt_session(
