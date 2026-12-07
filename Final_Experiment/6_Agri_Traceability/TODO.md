@@ -1,4 +1,4 @@
-# 6_ColdChain_Demo_V2 작업 체크리스트 & 설계 기준
+# 6_Agri_Traceability 작업 체크리스트 & 설계 기준
 
 > 기존 인수인계 코드(`1~5` 폴더 및 기존 운영 DB)는 전혀 수정하지 않고, 시연·배포용으로 완전히 독립 구축하는 프로젝트입니다.
 
@@ -22,7 +22,7 @@
   - **통합 대시보드** (`frontend/dashboard.html`): 1번 `Consumer Traceability`에서 **목록을 선택**하면 QR 스캔 시와 동일한 소비자 대시보드 내용을 표시 (참고: `http://16.179.28.173:8080/`)
 - **기술 스택**
   - Backend: Python + FastAPI
-  - Database: SQLite (단일 파일, 목업 시드 스크립트 자동 생성)
+  - Database: SQLite (`backend/agri_traceability.db`, `lab225_v2` 호환 정규화 구조)
   - Frontend: HTML + Tailwind CSS + Vanilla JS (+ Leaflet 지도, Chart.js 차트)
   - QR 생성: Python `qrcode` + `Pillow` (중앙 과일 아이콘 합성 + 등급별 유색 QR)
 
@@ -46,7 +46,7 @@
 ## 3. 단계별 작업 체크리스트
 
 ### Step 1. 프로젝트 폴더 및 이미지 리소스 준비
-- [✅] `Final_Experiment/6_ColdChain_Demo_V2/` 및 하위 폴더(`prototype`, `frontend`, `backend`, `qr_images`, `assets`) 생성
+- [✅] `Final_Experiment/6_Agri_Traceability/` 및 하위 폴더(`prototype`, `frontend`, `backend`, `qr_images`, `assets`) 생성
 - [✅] 빈 폴더 Git 추적용 `.gitkeep` 추가
 - [✅] `1_PC_QR_Generators`에서 QR 중앙 과일 아이콘 PNG 20개 → `assets/qr_icons/` 복사
 - [✅] 농가 탭용 노란 플라스틱 수확상자 과일 실물 사진 5장 생성 → `assets/farm_boxes/` 저장
@@ -60,8 +60,8 @@
 - [✅] hwanggeumhyang_box.jpg 생성
 
 ### Step 3. 백엔드 + 목업 전용 SQLite DB 구축 (`backend/`)
-- [ ] SQLite 스키마 설계 및 15개 배치 × 3등급(45건) 최종완료 목업 데이터 시드 스크립트 작성
-- [ ] FastAPI API 서버 구현 (목록 조회, 단건 이력 조회, 페이지 서빙)
+- [✅] `lab225_v2` 호환 SQLite 스키마(`backend/agri_traceability.db`) 설계 및 15개 배치 × 3등급(45건) 최종완료 목업 데이터 시드 스크립트 작성
+- [✅] FastAPI API 서버 구현 (목록 조회, 단건 이력 조회, 페이지 서빙) 및 API 전체 검증 완료
 
 ### Step 4. 실제 프론트엔드 연동 (`frontend/`)
 - [ ] `frontend/consumer.html` — QR 스캔 시 PIN 없이 바로 열리는 소비자 전용 대시보드
@@ -74,6 +74,6 @@
 - [ ] 시연용 QR 시트(인쇄/화면 확인용) 정리
 
 ### Step 6. 외부 서버 배포 & 스마트폰 QR 스캔 시연 검증
-- [ ] 외부 접속 가능한 서버(예: EC2 별도 포트)에 `6_ColdChain_Demo_V2` 배포
+- [ ] 외부 접속 가능한 서버(예: EC2 별도 포트)에 `6_Agri_Traceability` 배포
 - [ ] 스마트폰 카메라로 대표 15개 QR 실제 스캔 테스트 (PIN 없이 소비자 대시보드 정상 오픈 확인)
 - [ ] 통합 대시보드 목록 조회 및 4단계 탭 최종 점검
