@@ -868,22 +868,26 @@
     }
 
     function buildStageRows(stageCodes, labelsMap, events, accentHex, inlineDetailsMap = {}, stepAccentOverrides = {}) {
+      const skippedLabel = state.lang === "EN" ? "Skipped" : "미경유";
       return stageCodes.map((code, idx) => {
         const ev = events[code];
         const stepColor = stepAccentOverrides[code] || accentHex;
+        const circleStyle = ev
+          ? `background:${stepColor}; color:#ffffff;`
+          : `background:#ffffff; color:#9aa59f; border:1.5px solid #cfd6d2;`;
         return `
           <div class="relative flex items-start gap-3.5">
             ${idx < stageCodes.length - 1 ? `<div class="absolute z-0" style="left:10px; top:13px; bottom:-13px; width:2px; background:#d3dcd6;"></div>` : ""}
             <div class="flex flex-col items-center shrink-0 pt-0.5">
               <div class="tnum relative z-10 w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
-                style="background:${stepColor}; color:#ffffff;">${idx + 1}</div>
+                style="${circleStyle}">${idx + 1}</div>
             </div>
             <div class="flex-1 min-w-0 ${idx < stageCodes.length - 1 ? 'pb-5' : 'pb-0.5'}">
               <div class="flex items-baseline justify-between gap-3 pt-0.5">
-                <span class="text-[13.5px] tracking-[-0.015em] leading-snug font-semibold text-[#161c19]">${labelsMap[code]}</span>
-                <span class="tnum text-[12px] shrink-0 font-medium text-[#727d77]">${ev ? ev.event_at : ""}</span>
+                <span class="text-[13.5px] tracking-[-0.015em] leading-snug ${ev ? 'font-semibold text-[#161c19]' : 'font-medium text-[#9aa59f] line-through'}">${labelsMap[code]}</span>
+                <span class="tnum text-[12px] shrink-0 font-medium ${ev ? 'text-[#727d77]' : 'text-[#9aa59f]'}">${ev ? ev.event_at : skippedLabel}</span>
               </div>
-              ${inlineDetailsMap[code] || ""}
+              ${ev ? (inlineDetailsMap[code] || "") : ""}
             </div>
           </div>
         `;
@@ -953,18 +957,10 @@
         });
       }
 
-      const farmStages = ev.A02 ? ["A01", "A02", "A03", "A04"] : ["A01", "A04"];
-      const skipBadge = !ev.A02
-        ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#eef4f0] border border-[#d6e4dc] text-[11px] font-semibold text-[#3f574b]">${isEn ? "Direct Shipment (No Farm Storage)" : "농가 저장소 미경유 · 당일 출하"}</span>`
-        : "";
-
       return `
         <div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.farm.timelineTitle}</div>
-            ${skipBadge}
-          </div>
-          <div>${buildStageRows(farmStages, t.farm.stages, ev, "#28976b", inline)}</div>
+          <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.farm.timelineTitle}</div>
+          <div>${buildStageRows(["A01", "A02", "A03", "A04"], t.farm.stages, ev, "#28976b", inline)}</div>
         </div>
       `;
     }
@@ -1002,18 +998,10 @@
         `;
       }
 
-      const apcStages = ev.B04 ? ["B01", "B02", "B03", "B04", "B05", "B06"] : ["B01", "B02", "B03", "B06"];
-      const skipBadge = !ev.B04
-        ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#faf5ea] border border-[#e8d8b8] text-[11px] font-semibold text-[#7d5b24]">${isEn ? "Direct Shipment (No APC Storage)" : "APC 저장소 미경유 · 당일 출하"}</span>`
-        : "";
-
       return `
         <div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.apc.timelineTitle}</div>
-            ${skipBadge}
-          </div>
-          <div>${buildStageRows(apcStages, t.apc.stages, ev, "#a67c36", inline)}</div>
+          <div class="text-[13px] font-bold text-[#161c19] tracking-[-0.015em]">${t.apc.timelineTitle}</div>
+          <div>${buildStageRows(["B01", "B02", "B03", "B04", "B05", "B06"], t.apc.stages, ev, "#a67c36", inline)}</div>
         </div>
       `;
     }
