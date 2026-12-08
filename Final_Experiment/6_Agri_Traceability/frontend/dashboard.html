@@ -513,7 +513,14 @@
         grade: "등급",
         cultivation: "재배방식",
         tabs: { overview: "전체 이력", farm: "농가", apc: "APC", logistics: "이송" },
-        status: { D01: "판매처 입고 완료", B02: "APC 선별 완료", A01: "농가 수확 완료" },
+        status: {
+          A01: "수확 완료", A02: "농가 저온 보관 중", A03: "농가 저장고 출고", A04: "농가 출하 완료",
+          B01: "APC 입고 완료", B02: "APC 선별 완료", B03: "APC 선별장 출고",
+          B04: "APC 저온보관 중", B05: "APC 저장고 출고", B06: "APC 출하 완료",
+          C01: "판매처로 운송 중", C02: "판매처 도착", D01: "판매처 입고 완료"
+        },
+        emptyApc: "아직 APC 입고 이력이 없습니다",
+        emptyLogistics: "아직 운송 이력이 없습니다",
         gradeLabel: { A: "상", B: "중", C: "하" },
         gradeSelect: { A: "등급: 상", B: "등급: 중", C: "등급: 하" },
         overview: {
@@ -599,7 +606,14 @@
         grade: "Grade",
         cultivation: "Cultivation",
         tabs: { overview: "Overview", farm: "Farm", apc: "APC", logistics: "Transport" },
-        status: { D01: "Received at Retailer", B02: "Sorted at APC", A01: "Harvested at Farm" },
+        status: {
+          A01: "Harvested", A02: "In Farm Cold Storage", A03: "Released from Farm Storage", A04: "Shipped from Farm",
+          B01: "Received at APC", B02: "Sorted at APC", B03: "Released from Sorting Area",
+          B04: "In APC Cold Storage", B05: "Released from APC Storage", B06: "Shipped from APC",
+          C01: "In Transit to Retailer", C02: "Arrived at Retailer", D01: "Received at Retailer"
+        },
+        emptyApc: "No APC Arrival History Yet",
+        emptyLogistics: "No Transit History Yet",
         gradeLabel: { A: "A", B: "B", C: "C" },
         gradeSelect: { A: "Grade: A", B: "Grade: B", C: "Grade: C" },
         overview: {
@@ -988,14 +1002,25 @@
     }
 
     // ---- Consumer View Renderer ----
+    const ALL_STAGE_ORDER = ["A01","A02","A03","A04","B01","B02","B03","B04","B05","B06","C01","C02","D01"];
+
     function buildStageRows(stageCodes, labelsMap, events, accentHex, inlineDetailsMap = {}, stepAccentOverrides = {}) {
       const skippedLabel = state.lang === "EN" ? "Skipped" : "미경유";
+      const pendingLabel = state.lang === "EN" ? "Pending" : "진행 예정";
+      let maxDoneIdx = -1;
+      ALL_STAGE_ORDER.forEach((c, i) => { if (events[c]) maxDoneIdx = i; });
       return stageCodes.map((code, idx) => {
         const ev = events[code];
+        const myIdx = ALL_STAGE_ORDER.indexOf(code);
+        const isSkipped = !ev && myIdx !== -1 && myIdx < maxDoneIdx;
         const stepColor = stepAccentOverrides[code] || accentHex;
         const circleStyle = ev
           ? `background:${stepColor}; color:#ffffff;`
           : `background:#ffffff; color:#9aa59f; border:1.5px solid #cfd6d2;`;
+        const titleCls = ev
+          ? "font-semibold text-[#161c19]"
+          : (isSkipped ? "font-medium text-[#9aa59f] line-through" : "font-medium text-[#9aa59f]");
+        const rightText = ev ? ev.event_at : (isSkipped ? skippedLabel : pendingLabel);
         return `
           <div class="relative flex items-start gap-3.5">
             ${idx < stageCodes.length - 1 ? `<div class="absolute z-0" style="left:10px; top:13px; bottom:-13px; width:2px; background:#d3dcd6;"></div>` : ""}
@@ -1005,8 +1030,8 @@
             </div>
             <div class="flex-1 min-w-0 ${idx < stageCodes.length - 1 ? 'pb-5' : 'pb-0.5'}">
               <div class="flex items-baseline justify-between gap-3 pt-0.5">
-                <span class="text-[13.5px] leading-snug ${ev ? 'font-semibold text-[#161c19]' : 'font-medium text-[#9aa59f] line-through'}">${labelsMap[code]}</span>
-                <span class="tnum text-[12px] shrink-0 font-medium ${ev ? 'text-[#727d77]' : 'text-[#9aa59f]'}">${ev ? ev.event_at : skippedLabel}</span>
+                <span class="text-[13.5px] leading-snug ${titleCls}">${labelsMap[code]}</span>
+                <span class="tnum text-[12px] shrink-0 font-medium ${ev ? 'text-[#727d77]' : 'text-[#9aa59f]'}">${rightText}</span>
               </div>
               ${ev ? (inlineDetailsMap[code] || "") : ""}
             </div>
@@ -1089,11 +1114,12 @@
       if (state.consumerTab === "overview") {
         const gradeStr = t.gradeLabel[d.grade] || d.grade;
         const s = d.summary;
+        const apcMetaRaw = isEn ? s.apc_meta_en : s.apc_meta_ko;
         const items = [
-          { targetTab: "farm", title: t.overview.stageFarm, date: s.farm_date, desc: isEn ? s.farm_en : s.farm_ko, meta: null, metaColor: "#28976b", dotBg: "bg-[#28976b] text-white" },
-          { targetTab: "apc", title: t.overview.stageAPC, date: s.apc_date, desc: isEn ? s.apc_en : s.apc_ko, meta: (isEn ? s.apc_meta_en : s.apc_meta_ko).replace("{G}", gradeStr), metaColor: "#a67c36", dotBg: "bg-[#a67c36] text-white" },
-          { targetTab: "logistics", title: t.overview.stageLogistics, date: s.logistics_date, desc: isEn ? s.logistics_en : s.logistics_ko, meta: isEn ? s.logistics_meta_en : s.logistics_meta_ko, metaColor: "#1963bf", dotBg: "bg-[#1963bf] text-white" },
-          { targetTab: "logistics", title: t.overview.stageRetail, date: s.retail_date, desc: isEn ? s.retail_en : s.retail_ko, meta: null, metaColor: "#09513c", dotBg: "bg-[#09513c] text-white" }
+          { targetTab: "farm", done: s.farm_done !== false, title: t.overview.stageFarm, date: s.farm_date, desc: isEn ? s.farm_en : s.farm_ko, meta: null, metaColor: "#28976b", dotBg: "bg-[#28976b] text-white" },
+          { targetTab: "apc", done: s.apc_done !== false, title: t.overview.stageAPC, date: s.apc_date, desc: isEn ? s.apc_en : s.apc_ko, meta: apcMetaRaw ? apcMetaRaw.replace("{G}", gradeStr) : null, metaColor: "#a67c36", dotBg: "bg-[#a67c36] text-white" },
+          { targetTab: "logistics", done: s.logistics_done !== false, title: t.overview.stageLogistics, date: s.logistics_date, desc: isEn ? s.logistics_en : s.logistics_ko, meta: isEn ? s.logistics_meta_en : s.logistics_meta_ko, metaColor: "#1963bf", dotBg: "bg-[#1963bf] text-white" },
+          { targetTab: "logistics", done: s.retail_done !== false, title: t.overview.stageRetail, date: s.retail_date, desc: isEn ? s.retail_en : s.retail_ko, meta: null, metaColor: "#09513c", dotBg: "bg-[#09513c] text-white" }
         ];
         contentEl.innerHTML = `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -1124,16 +1150,16 @@
                     <div class="relative flex items-start gap-3.5 ${idx < items.length - 1 ? 'pb-3' : ''}">
                       ${idx < items.length - 1 ? `<div class="absolute z-0" style="left:10px; top:23px; bottom:-23px; width:2px; background:#d3dcd6;"></div>` : ""}
                       <div class="flex flex-col items-center shrink-0 pt-3">
-                        <div class="tnum w-[22px] h-[22px] rounded-full flex items-center justify-center text-[10.5px] font-bold z-10 ${item.dotBg}">${ICONS.check()}</div>
+                        <div class="tnum w-[22px] h-[22px] rounded-full flex items-center justify-center text-[10.5px] font-bold z-10 ${item.done ? item.dotBg : 'bg-white border-[1.5px] border-[#cfd6d2] text-[#9aa59f]'}">${item.done ? ICONS.check() : (idx + 1)}</div>
                       </div>
                       <div onclick="setConsumerTab('${item.targetTab}')"
                         class="journey-card is-clickable cursor-pointer relative flex-1 rounded-[12px] border border-[#e4e9e6] bg-white px-3.5 py-3 space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
-                          <span class="text-[13.5px] font-bold text-[#161c19]">${item.title}</span>
+                          <span class="text-[13.5px] font-bold ${item.done ? 'text-[#161c19]' : 'text-[#7c8781]'}">${item.title}</span>
                           <span class="tnum text-[11.5px] font-medium text-[#7a857f] shrink-0">${item.date || ""}</span>
                         </div>
                         <div class="flex items-center justify-between gap-2">
-                          <span class="text-[12.5px] text-[#4f5a54]">${item.desc}</span>
+                          <span class="text-[12.5px] ${item.done ? 'text-[#4f5a54]' : 'text-[#9aa59f]'}">${item.desc}</span>
                           <span class="text-[#9aa49e] shrink-0">${ICONS.chevron()}</span>
                         </div>
                         ${item.meta ? `<div class="tnum text-[12px] font-semibold" style="color:${item.metaColor};">${item.meta}</div>` : ""}
@@ -1178,6 +1204,17 @@
           }
           contentEl.innerHTML = `<div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4"><div class="text-[13px] font-bold text-[#161c19]">${t.farm.timelineTitle}</div><div>${buildStageRows(["A01","A02","A03","A04"], t.farm.stages, ev, "#28976b", inline)}</div></div>`;
         } else if (state.consumerTab === "apc") {
+          if (!ev.B01 && !ev.B02) {
+            contentEl.innerHTML = `
+              <div class="soft-panel rounded-[16px] py-12 px-6 text-center space-y-3">
+                <div class="w-12 h-12 mx-auto rounded-[14px] bg-[#faf5ea] border border-[#e8d8b8] flex items-center justify-center">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a67c36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 19h17"/><path d="M5 19V10l4.8 2.6V10l4.8 2.6V7.5l4.4 2.2V19"/><rect x="8.2" y="14.6" width="3.4" height="4.4" rx="0.5"/></svg>
+                </div>
+                <div class="text-[13.5px] font-bold text-[#161c19]">${t.emptyApc}</div>
+              </div>
+            `;
+            return;
+          }
           const as = d.apc_storage || {};
           const inline = {};
           if (ev.B01) inline.B01 = `<div class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-[#5e6963]">${ICONS.pin("#a67c36")}<span>${isEn ? ev.B01.loc_en : ev.B01.loc_ko}</span></div>`;
@@ -1194,6 +1231,17 @@
           }
           contentEl.innerHTML = `<div class="soft-panel rounded-[16px] p-5 sm:p-6 space-y-4"><div class="text-[13px] font-bold text-[#161c19]">${t.apc.timelineTitle}</div><div>${buildStageRows(["B01","B02","B03","B04","B05","B06"], t.apc.stages, ev, "#a67c36", inline)}</div></div>`;
         } else {
+          if (!ev.C01) {
+            contentEl.innerHTML = `
+              <div class="soft-panel rounded-[16px] py-12 px-6 text-center space-y-3">
+                <div class="w-12 h-12 mx-auto rounded-[14px] bg-[#eef5fc] border border-[#d4e4f7] flex items-center justify-center">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1963bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 7.5h11.4v8.2H2.8z"/><path d="M14.2 10h3.6l2.6 2.8v2.9h-6.2"/><circle cx="6.8" cy="17.5" r="1.75"/><circle cx="17.2" cy="17.5" r="1.75"/></svg>
+                </div>
+                <div class="text-[13.5px] font-bold text-[#161c19]">${t.emptyLogistics}</div>
+              </div>
+            `;
+            return;
+          }
           const lg = d.logistics || {};
           const inline = {};
           const maxG = lg.max_g_force != null ? Number(lg.max_g_force).toFixed(2) : "1.12";

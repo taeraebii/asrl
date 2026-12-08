@@ -316,7 +316,13 @@ def get_trace_detail(
             raise HTTPException(status_code=404, detail=f"Lot not found: {lot_id}")
         lot = dict(lot_row)
         sp = SPEC_BY_LOT_ID.get(lot_id, {})
-        fruit_key = sp.get("fruit_key", "apple")
+        zmeta = ZIP_META.get(lot["origin_zip"], {})
+        fruit_key = sp.get(
+            "fruit_key",
+            "hwanggeumhyang"
+            if "hwanggeumhyang" in (lot["variety"] or "").lower()
+            else FRUIT_TYPE_TO_KEY.get(lot["fruit_type"], "apple"),
+        )
 
         grades_rows = [
             dict(r)
@@ -347,18 +353,24 @@ def get_trace_detail(
         ).fetchall()
 
         stage_events = {}
+        origin_ko_val = sp.get("origin_ko") or zmeta.get("origin_ko") or lot["origin_zip"]
+        origin_short_ko_val = sp.get("origin_short_ko") or zmeta.get("origin_short_ko") or lot["origin_zip"]
+        origin_en_val = sp.get("origin_en") or zmeta.get("origin_en") or lot["origin_zip"]
+        apc_ko_val = sp.get("apc_ko") or zmeta.get("apc_ko") or "APC"
+        apc_en_val = sp.get("apc_en") or zmeta.get("apc_en") or "APC"
+
         for r in events_rows:
             d = dict(r)
             code = d["stage_code"]
             if code == "A01":
-                d["loc_ko"] = sp.get("origin_ko", lot["origin_zip"])
-                d["loc_en"] = sp.get("origin_en", lot["origin_zip"])
+                d["loc_ko"] = origin_ko_val
+                d["loc_en"] = origin_en_val
             elif code == "B01":
-                d["loc_ko"] = sp.get("apc_ko", "APC")
-                d["loc_en"] = sp.get("apc_en", "APC")
+                d["loc_ko"] = apc_ko_val
+                d["loc_en"] = apc_en_val
             elif code == "B04":
-                d["loc_ko"] = f"{sp.get('apc_ko', 'APC')} 저온저장고"
-                d["loc_en"] = f"{sp.get('apc_en', 'APC')} Cold Storage"
+                d["loc_ko"] = f"{apc_ko_val} 저온저장고"
+                d["loc_en"] = f"{apc_en_val} Cold Storage"
             elif code == "D01":
                 d["loc_ko"] = sp.get("retail_ko", "판매처")
                 d["loc_en"] = sp.get("retail_en", "Retailer")
@@ -388,13 +400,65 @@ def get_trace_detail(
         leg1_gps = _fetch_gps_track(leg1_st.get("run_id"))
         leg2_gps = _fetch_gps_track(trans_st.get("run_id"))
 
-        latest_stage = "D01" if "D01" in stage_events else lot["current_stage"]
+        stage_order = ["D01", "C02", "C01", "B06", "B05", "B04", "B03", "B02", "B01", "A04", "A03", "A02", "A01"]
+        latest_stage = next((c for c in stage_order if c in stage_events), pkg.get("current_stage") or lot["current_stage"])
 
-        a01_date = (stage_events.get("A01", {}).get("event_at") or "")[5:10].replace("-", ".")
-        a04_date = (stage_events.get("A04", {}).get("event_at") or "")[5:10].replace("-", ".")
-        b06_date = (stage_events.get("B06", {}).get("event_at") or "")[5:10].replace("-", ".")
+        def _mmdd(code: str) -> str:
+            ev_at = stage_events.get(code, {}).get("event_at") or ""
+            return ev_at[5:10].replace("-", ".") if len(ev_at) >= 10 else ""
+
+        def _range_date(d1: str, d2: str) -> str:
+            if d1 and d2:
+                return d1 if d1 == d2 else f"{d1} ~ {d2}"
+            return d1 or d2
+
+        a01_date = _mmdd("A01")
+        a04_date = _mmdd("A04")
+        b01_date = _mmdd("B01")
+        b02_date = _mmdd("B02")
+        b06_date = _mmdd("B06")
+        c01_date = _mmdd("C01")
         d01_dt = stage_events.get("D01", {}).get("event_at") or ""
-        d01_short = d01_dt[5:16].replace("-", ".") if len(d01_dt) >= 16 else b06_date
+        d01_short = d01_dt[5:16].replace("-", ".") if len(d01_dt) >= 16 else ""
+
+        farm_done = "A01" in stage_events
+        apc_done = "B01" in stage_events or "B02" in stage_events
+        logistics_done = "C01" in stage_events
+        retail_done = "D01" in stage_events
+
+        if "A04" in stage_events:
+            farm_ko = "수확 · 저온 보관 · 출하" if "A02" in stage_events else "수확 · 당일 출하"
+            farm_en = "Harvest · Cold Storage · Shipped" if "A02" in stage_events else "Harvest · Direct Shipment"
+        elif farm_done:
+            farm_ko = "수확 완료"
+            farm_en = "Harvested"
+        else:
+            farm_ko = "진행 전"
+            farm_en = "Not Started"
+
+        if "B06" in stage_events:
+            apc_ko = "선별 · 저온 보관 · 출하" if "B04" in stage_events else "선별 · 당일 출하"
+            apc_en = "Sorting · Cold Storage · Shipped" if "B04" in stage_events else "Sorting · Direct Shipment"
+        elif "B02" in stage_events:
+            apc_ko = "APC 선별 완료"
+            apc_en = "Sorted at APC"
+        elif "B01" in stage_events:
+            apc_ko = "APC 입고 완료"
+            apc_en = "Received at APC"
+        else:
+            apc_ko = "진행 전"
+            apc_en = "Not Started"
+
+        if "C02" in stage_events:
+            log_ko, log_en = "저온 이송 완료", "Cold-Chain Transport Completed"
+        elif "C01" in stage_events:
+            log_ko, log_en = "판매처로 운송 중", "In Transit to Retailer"
+        else:
+            log_ko, log_en = "진행 전", "Not Started"
+
+        has_trans_stats = logistics_done and trans_st.get("avg_temp") is not None
+        log_meta_ko = f"평균 {trans_st.get('avg_temp')}°C · {trans_st.get('duration_ko')}" if has_trans_stats else None
+        log_meta_en = f"Avg {trans_st.get('avg_temp')}°C · {trans_st.get('duration_en')}" if has_trans_stats else None
 
         return {
             "trace_id": pkg_id,
@@ -409,9 +473,9 @@ def get_trace_detail(
             "qr_icon": QR_ICON_BY_FRUIT_GRADE.get(fruit_key, {}).get(selected_grade, ""),
             "harvest_lots": {
                 **lot,
-                "origin_ko": sp.get("origin_ko", lot["origin_zip"]),
-                "origin_short_ko": sp.get("origin_short_ko", lot["origin_zip"]),
-                "origin_en": sp.get("origin_en", lot["origin_zip"]),
+                "origin_ko": origin_ko_val,
+                "origin_short_ko": origin_short_ko_val,
+                "origin_en": origin_en_val,
                 "variety_ko": sp.get("variety_ko") or VARIETY_EN_TO_KO.get(lot["variety"], lot["variety"]),
                 "variety_en": sp.get("variety_en", lot["variety"]),
                 "cultivation_ko": CULTIVATION_KO.get(lot["cultivation"], lot["cultivation"]),
@@ -427,22 +491,26 @@ def get_trace_detail(
             },
             "stage_events": stage_events,
             "summary": {
-                "farm_date": a01_date if a01_date == a04_date else f"{a01_date} ~ {a04_date}",
-                "farm_ko": "수확 · 저온 보관 · 출하" if "A02" in stage_events else "수확 · 당일 출하",
-                "farm_en": "Harvest · Cold Storage · Shipped" if "A02" in stage_events else "Harvest · Direct Shipment",
-                "apc_date": a04_date if a04_date == b06_date else f"{a04_date} ~ {b06_date}",
-                "apc_ko": "선별 · 저온 보관 · 출하" if "B04" in stage_events else "선별 · 당일 출하",
-                "apc_en": "Sorting · Cold Storage · Shipped" if "B04" in stage_events else "Sorting · Direct Shipment",
-                "apc_meta_ko": "선별 등급 {G}",
-                "apc_meta_en": "Grade {G}",
-                "logistics_date": b06_date,
-                "logistics_ko": "저온 이송 완료",
-                "logistics_en": "Cold-Chain Transport Completed",
-                "logistics_meta_ko": f"평균 {trans_st.get('avg_temp')}°C · {trans_st.get('duration_ko')}",
-                "logistics_meta_en": f"Avg {trans_st.get('avg_temp')}°C · {trans_st.get('duration_en')}",
+                "farm_done": farm_done,
+                "apc_done": apc_done,
+                "logistics_done": logistics_done,
+                "retail_done": retail_done,
+                "farm_date": _range_date(a01_date, a04_date),
+                "farm_ko": farm_ko,
+                "farm_en": farm_en,
+                "apc_date": _range_date(b01_date or b02_date, b06_date),
+                "apc_ko": apc_ko,
+                "apc_en": apc_en,
+                "apc_meta_ko": "선별 등급 {G}" if "B02" in stage_events else None,
+                "apc_meta_en": "Grade {G}" if "B02" in stage_events else None,
+                "logistics_date": c01_date or b06_date if logistics_done else "",
+                "logistics_ko": log_ko,
+                "logistics_en": log_en,
+                "logistics_meta_ko": log_meta_ko,
+                "logistics_meta_en": log_meta_en,
                 "retail_date": d01_short,
-                "retail_ko": "판매처 입고 완료",
-                "retail_en": "Received at Retailer",
+                "retail_ko": "판매처 입고 완료" if retail_done else "진행 전",
+                "retail_en": "Received at Retailer" if retail_done else "Not Started",
             },
             "farm_storage": farm_st,
             "apc_storage": apc_st,
@@ -465,10 +533,15 @@ COLORLESS_ICON_BY_FRUIT = {
 
 FRUIT_TYPE_TO_KEY = {
     "Apples": "apple",
+    "Apple": "apple",
     "Korean Melon": "chamoe",
+    "Melon": "chamoe",
     "Tangerines": "tangerine",
+    "Tangerine": "tangerine",
     "Pears": "pear",
+    "Pear": "pear",
     "Peaches": "peach",
+    "Peach": "peach",
 }
 
 FRUIT_TYPE_TO_CROP = {
