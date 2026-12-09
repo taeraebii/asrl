@@ -19,7 +19,6 @@ import argparse
 import html
 import os
 import shutil
-import sqlite3
 
 from PIL import Image, ImageDraw
 import qrcode
@@ -30,10 +29,10 @@ from catalog import (
     SPEC_BY_LOT_ID,
     VARIETY_EN_TO_KO,
 )
+from db import get_connection
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, ".."))
-DB_PATH = os.path.join(BASE_DIR, "agri_traceability.db")
 ASSETS_ICON_DIR = os.path.join(PROJECT_DIR, "assets", "qr_icons")
 QR_ROOT_DIR = os.path.join(PROJECT_DIR, "qr_images")
 ALL_45_DIR = os.path.join(QR_ROOT_DIR, "all_45")
@@ -294,27 +293,29 @@ def generate_all_qrs(base_url: str) -> None:
     clean_pngs(REP_15_DIR)
     clean_pngs(COLORLESS_15_DIR)
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = get_connection()
     try:
-        lot_rows = conn.execute(
-            """
-            SELECT lot_id, farmer_code, fruit_type, variety, origin_zip
-            FROM harvest_lots
-            ORDER BY farmer_code ASC
-            """
-        ).fetchall()
-        rows = conn.execute(
-            """
-            SELECT
-                s.pkg_id, s.lot_id, s.grade_code, s.grade_label_ko, s.grade_qty,
-                h.farmer_code, h.fruit_type, h.variety, h.origin_zip
-            FROM sorted_lots s
-            JOIN harvest_lots h ON h.lot_id = s.lot_id
-            WHERE s.is_shippable = 1
-            ORDER BY h.farmer_code ASC, s.grade_code ASC
-            """
-        ).fetchall()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT lot_id, farmer_code, fruit_type, variety, origin_zip
+                FROM harvest_lots
+                ORDER BY farmer_code ASC
+                """
+            )
+            lot_rows = cur.fetchall()
+            cur.execute(
+                """
+                SELECT
+                    s.pkg_id, s.lot_id, s.grade_code, s.grade_label_ko, s.grade_qty,
+                    h.farmer_code, h.fruit_type, h.variety, h.origin_zip
+                FROM sorted_lots s
+                JOIN harvest_lots h ON h.lot_id = s.lot_id
+                WHERE s.is_shippable = 1
+                ORDER BY h.farmer_code ASC, s.grade_code ASC
+                """
+            )
+            rows = cur.fetchall()
     finally:
         conn.close()
 

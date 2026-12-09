@@ -19,7 +19,6 @@ from datetime import datetime
 import hashlib
 import io
 import os
-import sqlite3
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query
@@ -28,6 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
+import pymysql
 import qrcode
 
 from catalog import (
@@ -38,18 +38,18 @@ from catalog import (
     SPEC_BY_LOT_ID,
     VARIETY_EN_TO_KO,
 )
+from db import DB_HOST, DB_NAME, get_connection, normalize_row, normalize_rows
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, ".."))
-DB_PATH = os.path.join(BASE_DIR, "agri_traceability.db")
 FRONTEND_DIR = os.path.join(PROJECT_DIR, "frontend")
 ASSETS_DIR = os.path.join(PROJECT_DIR, "assets")
 QR_IMAGES_DIR = os.path.join(PROJECT_DIR, "qr_images")
 
 app = FastAPI(
     title="Agri Traceability Platform API",
-    version="2.0.0",
-    description="Cold-Chain Agricultural Produce Traceability API (7-Table lab225_v2 ERD SQLite)",
+    version="2.1.0",
+    description="Cold-Chain Agricultural Produce Traceability API (7-Table lab225_v2 ERD MariaDB)",
 )
 
 app.add_middleware(
@@ -65,15 +65,14 @@ if os.path.isdir(QR_IMAGES_DIR):
     app.mount("/qr_images", StaticFiles(directory=QR_IMAGES_DIR), name="qr_images")
 
 
-def get_db() -> sqlite3.Connection:
-    if not os.path.exists(DB_PATH):
+def get_db() -> pymysql.connections.Connection:
+    try:
+        return get_connection()
+    except pymysql.MySQLError as exc:
         raise HTTPException(
             status_code=500,
-            detail="Database file not found. Run `python backend/seed_mock_db.py` first.",
-        )
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+            detail=f"MariaDB connection failed ({DB_HOST}/{DB_NAME}): {exc}",
+        ) from exc
 
 
 def _parse_item_id(item_id: str, grade: Optional[str]) -> tuple[str, Optional[str]]:
@@ -105,52 +104,58 @@ def _format_duration(start_str: str, end_str: str) -> tuple[str, str]:
         return "-", "-"
 
 
-def _query_segment_stats(conn: sqlite3.Connection, lot_id: str, pkg_id: Optional[str], leg_no: int) -> dict:
+def _query_segment_stats(conn: pymysql.connections.Connection, lot_id: str, pkg_id: Optional[str], leg_no: int) -> dict:
     """JOIN shipments + transport_runs + sensor_telemetry to compute real temp/humi/duration stats."""
-    if pkg_id is None:
-        row = conn.execute(
-            """
-            SELECT
-                s.run_id, s.device_id, s.departed_at, s.arrived_at, s.status,
-                r.run_type, r.min_temp, r.max_temp, r.avg_temp, r.max_g_force, r.packet_cnt,
-                ROUND(AVG(t.temperature), 1) AS tel_avg_temp,
-                ROUND(MIN(t.temperature), 1) AS tel_min_temp,
-                ROUND(MAX(t.temperature), 1) AS tel_max_temp,
-                ROUND(AVG(t.humidity), 0)    AS tel_avg_humi,
-                ROUND(MIN(t.humidity), 0)    AS tel_min_humi,
-                ROUND(MAX(t.humidity), 0)    AS tel_max_humi
-            FROM shipments s
-            JOIN transport_runs r ON s.run_id = r.run_id
-            JOIN sensor_telemetry t ON t.run_id = r.run_id
-            WHERE s.lot_id = ? AND s.pkg_id IS NULL AND s.leg_no = ?
-            GROUP BY s.shipment_id
-            """,
-            (lot_id, leg_no),
-        ).fetchone()
-    else:
-        row = conn.execute(
-            """
-            SELECT
-                s.run_id, s.device_id, s.departed_at, s.arrived_at, s.status,
-                r.run_type, r.min_temp, r.max_temp, r.avg_temp, r.max_g_force, r.packet_cnt,
-                ROUND(AVG(t.temperature), 1) AS tel_avg_temp,
-                ROUND(MIN(t.temperature), 1) AS tel_min_temp,
-                ROUND(MAX(t.temperature), 1) AS tel_max_temp,
-                ROUND(AVG(t.humidity), 0)    AS tel_avg_humi,
-                ROUND(MIN(t.humidity), 0)    AS tel_min_humi,
-                ROUND(MAX(t.humidity), 0)    AS tel_max_humi
-            FROM shipments s
-            JOIN transport_runs r ON s.run_id = r.run_id
-            JOIN sensor_telemetry t ON t.run_id = r.run_id
-            WHERE s.lot_id = ? AND s.pkg_id = ? AND s.leg_no = ?
-            GROUP BY s.shipment_id
-            """,
-            (lot_id, pkg_id, leg_no),
-        ).fetchone()
+    with conn.cursor() as cur:
+        if pkg_id is None:
+            cur.execute(
+                """
+                SELECT
+                    s.run_id, s.device_id, s.departed_at, s.arrived_at, s.status,
+                    r.run_type, r.min_temp, r.max_temp, r.avg_temp, r.max_g_force, r.packet_cnt,
+                    ROUND(AVG(t.temperature), 1) AS tel_avg_temp,
+                    ROUND(MIN(t.temperature), 1) AS tel_min_temp,
+                    ROUND(MAX(t.temperature), 1) AS tel_max_temp,
+                    ROUND(AVG(t.humidity), 0)    AS tel_avg_humi,
+                    ROUND(MIN(t.humidity), 0)    AS tel_min_humi,
+                    ROUND(MAX(t.humidity), 0)    AS tel_max_humi
+                FROM shipments s
+                JOIN transport_runs r ON s.run_id = r.run_id
+                JOIN sensor_telemetry t ON t.run_id = r.run_id
+                WHERE s.lot_id = %s AND s.pkg_id IS NULL AND s.leg_no = %s
+                GROUP BY
+                    s.shipment_id, s.run_id, s.device_id, s.departed_at, s.arrived_at, s.status,
+                    r.run_type, r.min_temp, r.max_temp, r.avg_temp, r.max_g_force, r.packet_cnt
+                """,
+                (lot_id, leg_no),
+            )
+        else:
+            cur.execute(
+                """
+                SELECT
+                    s.run_id, s.device_id, s.departed_at, s.arrived_at, s.status,
+                    r.run_type, r.min_temp, r.max_temp, r.avg_temp, r.max_g_force, r.packet_cnt,
+                    ROUND(AVG(t.temperature), 1) AS tel_avg_temp,
+                    ROUND(MIN(t.temperature), 1) AS tel_min_temp,
+                    ROUND(MAX(t.temperature), 1) AS tel_max_temp,
+                    ROUND(AVG(t.humidity), 0)    AS tel_avg_humi,
+                    ROUND(MIN(t.humidity), 0)    AS tel_min_humi,
+                    ROUND(MAX(t.humidity), 0)    AS tel_max_humi
+                FROM shipments s
+                JOIN transport_runs r ON s.run_id = r.run_id
+                JOIN sensor_telemetry t ON t.run_id = r.run_id
+                WHERE s.lot_id = %s AND s.pkg_id = %s AND s.leg_no = %s
+                GROUP BY
+                    s.shipment_id, s.run_id, s.device_id, s.departed_at, s.arrived_at, s.status,
+                    r.run_type, r.min_temp, r.max_temp, r.avg_temp, r.max_g_force, r.packet_cnt
+                """,
+                (lot_id, pkg_id, leg_no),
+            )
+        row = normalize_row(cur.fetchone())
 
     if not row:
         return {}
-    d = dict(row)
+    d = row
     dur_ko, dur_en = _format_duration(d["departed_at"], d["arrived_at"])
     return {
         "run_id": d["run_id"],
@@ -183,8 +188,12 @@ def health_check():
             "sensor_telemetry",
             "shipments",
         ]
-        counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
-        return {"status": "ok", "db": "agri_traceability.db", "tables": counts}
+        counts = {}
+        with conn.cursor() as cur:
+            for t in tables:
+                cur.execute(f"SELECT COUNT(*) AS cnt FROM {t}")
+                counts[t] = cur.fetchone()["cnt"]
+        return {"status": "ok", "engine": "mariadb", "db": DB_NAME, "host": DB_HOST, "tables": counts}
     finally:
         conn.close()
 
@@ -199,14 +208,15 @@ def list_lots(
         sql = "SELECT * FROM harvest_lots WHERE 1=1"
         params = []
         if fruit_type:
-            sql += " AND fruit_type = ?"
+            sql += " AND fruit_type = %s"
             params.append(fruit_type)
         sql += " ORDER BY farmer_code ASC"
 
-        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
-        sorted_lot_ids = {
-            r[0] for r in conn.execute("SELECT DISTINCT lot_id FROM sorted_lots WHERE is_shippable = 1").fetchall()
-        }
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            rows = normalize_rows(cur.fetchall())
+            cur.execute("SELECT DISTINCT lot_id FROM sorted_lots WHERE is_shippable = 1")
+            sorted_lot_ids = {r["lot_id"] for r in cur.fetchall()}
         items = []
         for r in rows:
             sp = SPEC_BY_LOT_ID.get(r["lot_id"], {})
@@ -271,11 +281,13 @@ def list_qr_items(
         """
         params = []
         if fruit_type:
-            sql += " AND h.fruit_type = ?"
+            sql += " AND h.fruit_type = %s"
             params.append(fruit_type)
         sql += " ORDER BY h.farmer_code ASC, s.grade_code ASC"
 
-        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            rows = normalize_rows(cur.fetchall())
         items = []
         for r in rows:
             sp = SPEC_BY_LOT_ID.get(r["lot_id"], {})
@@ -311,46 +323,47 @@ def get_trace_detail(
     lot_id, req_grade = _parse_item_id(item_id, grade)
     conn = get_db()
     try:
-        lot_row = conn.execute("SELECT * FROM harvest_lots WHERE lot_id = ?", (lot_id,)).fetchone()
-        if not lot_row:
-            raise HTTPException(status_code=404, detail=f"Lot not found: {lot_id}")
-        lot = dict(lot_row)
-        sp = SPEC_BY_LOT_ID.get(lot_id, {})
-        zmeta = ZIP_META.get(lot["origin_zip"], {})
-        fruit_key = sp.get(
-            "fruit_key",
-            "hwanggeumhyang"
-            if "hwanggeumhyang" in (lot["variety"] or "").lower()
-            else FRUIT_TYPE_TO_KEY.get(lot["fruit_type"], "apple"),
-        )
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM harvest_lots WHERE lot_id = %s", (lot_id,))
+            lot = normalize_row(cur.fetchone())
+            if not lot:
+                raise HTTPException(status_code=404, detail=f"Lot not found: {lot_id}")
 
-        grades_rows = [
-            dict(r)
-            for r in conn.execute(
-                "SELECT * FROM sorted_lots WHERE lot_id = ? AND is_shippable = 1 ORDER BY grade_code ASC",
+            sp = SPEC_BY_LOT_ID.get(lot_id, {})
+            zmeta = ZIP_META.get(lot["origin_zip"], {})
+            fruit_key = sp.get(
+                "fruit_key",
+                "hwanggeumhyang"
+                if "hwanggeumhyang" in (lot["variety"] or "").lower()
+                else FRUIT_TYPE_TO_KEY.get(lot["fruit_type"], "apple"),
+            )
+
+            cur.execute(
+                "SELECT * FROM sorted_lots WHERE lot_id = %s AND is_shippable = 1 ORDER BY grade_code ASC",
                 (lot_id,),
-            ).fetchall()
-        ]
-        if not grades_rows:
-            raise HTTPException(status_code=404, detail=f"Sorted grades not found for lot: {lot_id}")
+            )
+            grades_rows = normalize_rows(cur.fetchall())
+            if not grades_rows:
+                raise HTTPException(status_code=404, detail=f"Sorted grades not found for lot: {lot_id}")
 
-        selected_grade = req_grade or sp.get("rep_grade", "A")
-        grade_map = {g["grade_code"]: g for g in grades_rows}
-        if selected_grade not in grade_map:
-            raise HTTPException(status_code=400, detail=f"Invalid grade: {selected_grade}")
-        pkg = grade_map[selected_grade]
-        pkg_id = pkg["pkg_id"]
+            selected_grade = req_grade or sp.get("rep_grade", "A")
+            grade_map = {g["grade_code"]: g for g in grades_rows}
+            if selected_grade not in grade_map:
+                raise HTTPException(status_code=400, detail=f"Invalid grade: {selected_grade}")
+            pkg = grade_map[selected_grade]
+            pkg_id = pkg["pkg_id"]
 
-        # Combine shared pre-sorting events (A01~B02, pkg_id IS NULL) + grade-specific events (B03~D01, pkg_id = pkg_id)
-        events_rows = conn.execute(
-            """
-            SELECT stage_code, pkg_id, event_at, lat, lng, temp, humi, tx_hash
-            FROM stage_events
-            WHERE lot_id = ? AND (pkg_id IS NULL OR pkg_id = ?)
-            ORDER BY event_at ASC
-            """,
-            (lot_id, pkg_id),
-        ).fetchall()
+            # Combine shared pre-sorting events (A01~B02, pkg_id IS NULL) + grade-specific events (B03~D01, pkg_id = pkg_id)
+            cur.execute(
+                """
+                SELECT stage_code, pkg_id, event_at, lat, lng, temp, humi, tx_hash
+                FROM stage_events
+                WHERE lot_id = %s AND (pkg_id IS NULL OR pkg_id = %s)
+                ORDER BY event_at ASC
+                """,
+                (lot_id, pkg_id),
+            )
+            events_rows = normalize_rows(cur.fetchall())
 
         stage_events = {}
         origin_ko_val = sp.get("origin_ko") or zmeta.get("origin_ko") or lot["origin_zip"]
@@ -359,8 +372,9 @@ def get_trace_detail(
         apc_ko_val = sp.get("apc_ko") or zmeta.get("apc_ko") or "APC"
         apc_en_val = sp.get("apc_en") or zmeta.get("apc_en") or "APC"
 
-        for r in events_rows:
-            d = dict(r)
+        for d in events_rows:
+            if d.get("event_at"):
+                d["event_at"] = d["event_at"][:16]
             code = d["stage_code"]
             if code == "A01":
                 d["loc_ko"] = origin_ko_val
@@ -386,16 +400,17 @@ def get_trace_detail(
         def _fetch_gps_track(run_id: Optional[str]) -> list[dict]:
             if not run_id:
                 return []
-            rows = conn.execute(
-                """
-                SELECT lat, lng, temperature, humidity, measured_at
-                FROM sensor_telemetry
-                WHERE run_id = ? AND lat IS NOT NULL AND lng IS NOT NULL
-                ORDER BY measured_at ASC
-                """,
-                (run_id,),
-            ).fetchall()
-            return [dict(r) for r in rows]
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT lat, lng, temperature, humidity, measured_at
+                    FROM sensor_telemetry
+                    WHERE run_id = %s AND lat IS NOT NULL AND lng IS NOT NULL
+                    ORDER BY measured_at ASC
+                    """,
+                    (run_id,),
+                )
+                return normalize_rows(cur.fetchall())
 
         leg1_gps = _fetch_gps_track(leg1_st.get("run_id"))
         leg2_gps = _fetch_gps_track(trans_st.get("run_id"))
@@ -637,39 +652,41 @@ def create_farm_harvest(req: FarmHarvestRequest):
 
     conn = get_db()
     try:
-        conn.execute(
-            """
-            INSERT INTO harvest_lots (
-                lot_id, origin_zip, farmer_code, crop_code, fruit_type, variety,
-                farmer_phone, cultivation, harvest_no, total_qty,
-                harvest_date, storage_date, storage_out_date, deliver_date, ag_practice,
-                current_stage, protocol_ver, is_test, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, NULL, NULL, NULL, 'A01', 'v4', 0, ?)
-            ON CONFLICT(lot_id) DO UPDATE SET
-                farmer_phone = excluded.farmer_phone,
-                variety = excluded.variety,
-                cultivation = excluded.cultivation,
-                total_qty = excluded.total_qty
-            """,
-            (
-                lot_id, zip_code, fm, crop_code, req.fruit_type, req.variety_en,
-                req.farmer_phone.strip(), req.cultivation, req.total_qty,
-                req.harvest_date, now_sec,
-            ),
-        )
-        tx_hash = hashlib.sha256(f"{lot_id}:A01:{now_str}".encode("utf-8")).hexdigest()
-        existing_a01 = conn.execute(
-            "SELECT event_id FROM stage_events WHERE lot_id = ? AND pkg_id IS NULL AND stage_code = 'A01'",
-            (lot_id,),
-        ).fetchone()
-        if not existing_a01:
-            conn.execute(
+        with conn.cursor() as cur:
+            cur.execute(
                 """
-                INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
-                VALUES (?, NULL, 'A01', ?, ?, ?, NULL, NULL, ?)
+                INSERT INTO harvest_lots (
+                    lot_id, origin_zip, farmer_code, crop_code, fruit_type, variety,
+                    farmer_phone, cultivation, harvest_no, total_qty,
+                    harvest_date, storage_date, storage_out_date, deliver_date, ag_practice,
+                    current_stage, protocol_ver, is_test, created_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s, NULL, NULL, NULL, NULL, 'A01', 'v4', 0, %s)
+                ON DUPLICATE KEY UPDATE
+                    farmer_phone = VALUES(farmer_phone),
+                    variety = VALUES(variety),
+                    cultivation = VALUES(cultivation),
+                    total_qty = VALUES(total_qty)
                 """,
-                (lot_id, now_str, farm_coords[0], farm_coords[1], tx_hash),
+                (
+                    lot_id, zip_code, fm, crop_code, req.fruit_type, req.variety_en,
+                    req.farmer_phone.strip(), req.cultivation, req.total_qty,
+                    req.harvest_date, now_sec,
+                ),
             )
+            tx_hash = hashlib.sha256(f"{lot_id}:A01:{now_str}".encode("utf-8")).hexdigest()
+            cur.execute(
+                "SELECT event_id FROM stage_events WHERE lot_id = %s AND pkg_id IS NULL AND stage_code = 'A01'",
+                (lot_id,),
+            )
+            existing_a01 = cur.fetchone()
+            if not existing_a01:
+                cur.execute(
+                    """
+                    INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
+                    VALUES (%s, NULL, 'A01', %s, %s, %s, NULL, NULL, %s)
+                    """,
+                    (lot_id, now_sec, farm_coords[0], farm_coords[1], tx_hash),
+                )
         conn.commit()
     finally:
         conn.close()
@@ -691,87 +708,89 @@ def create_apc_sorting(req: ApcSortRequest):
     lot_id = req.lot_id.strip()
     conn = get_db()
     try:
-        lot_row = conn.execute("SELECT * FROM harvest_lots WHERE lot_id = ?", (lot_id,)).fetchone()
-        if not lot_row:
-            raise HTTPException(status_code=404, detail=f"등록된 원물 이력번호를 찾을 수 없습니다: {lot_id}")
-        lot = dict(lot_row)
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM harvest_lots WHERE lot_id = %s", (lot_id,))
+            lot = normalize_row(cur.fetchone())
+            if not lot:
+                raise HTTPException(status_code=404, detail=f"등록된 원물 이력번호를 찾을 수 없습니다: {lot_id}")
 
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-        now_sec = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        zmeta = ZIP_META.get(lot["origin_zip"], {})
-        apc_coords = zmeta.get("apc_coords", (35.6540, 127.5150))
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+            now_sec = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            zmeta = ZIP_META.get(lot["origin_zip"], {})
+            apc_coords = zmeta.get("apc_coords", (35.6540, 127.5150))
 
-        # Update harvest_lots current_stage to B01 (APC receiving completed)
-        conn.execute("UPDATE harvest_lots SET current_stage = 'B01' WHERE lot_id = ?", (lot_id,))
+            # Update harvest_lots current_stage to B01 (APC receiving completed)
+            cur.execute("UPDATE harvest_lots SET current_stage = 'B01' WHERE lot_id = %s", (lot_id,))
 
-        for code in ("B01", "B02"):
-            exists = conn.execute(
-                "SELECT event_id FROM stage_events WHERE lot_id = ? AND pkg_id IS NULL AND stage_code = ?",
-                (lot_id, code),
-            ).fetchone()
-            if not exists:
-                tx_hash = hashlib.sha256(f"{lot_id}:{code}:{now_str}".encode("utf-8")).hexdigest()
-                conn.execute(
-                    """
-                    INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
-                    VALUES (?, NULL, ?, ?, ?, ?, NULL, NULL, ?)
-                    """,
-                    (lot_id, code, now_str, apc_coords[0], apc_coords[1], tx_hash),
+            for code in ("B01", "B02"):
+                cur.execute(
+                    "SELECT event_id FROM stage_events WHERE lot_id = %s AND pkg_id IS NULL AND stage_code = %s",
+                    (lot_id, code),
                 )
+                exists = cur.fetchone()
+                if not exists:
+                    tx_hash = hashlib.sha256(f"{lot_id}:{code}:{now_str}".encode("utf-8")).hexdigest()
+                    cur.execute(
+                        """
+                        INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
+                        VALUES (%s, NULL, %s, %s, %s, %s, NULL, NULL, %s)
+                        """,
+                        (lot_id, code, now_sec, apc_coords[0], apc_coords[1], tx_hash),
+                    )
 
-        sp = SPEC_BY_LOT_ID.get(lot_id, {})
-        fruit_key = sp.get(
-            "fruit_key",
-            "hwanggeumhyang" if "hwanggeumhyang" in lot["variety"].lower() else FRUIT_TYPE_TO_KEY.get(lot["fruit_type"], "apple"),
-        )
-        base_url = (req.base_url or "").rstrip("/")
+            sp = SPEC_BY_LOT_ID.get(lot_id, {})
+            fruit_key = sp.get(
+                "fruit_key",
+                "hwanggeumhyang" if "hwanggeumhyang" in lot["variety"].lower() else FRUIT_TYPE_TO_KEY.get(lot["fruit_type"], "apple"),
+            )
+            base_url = (req.base_url or "").rstrip("/")
 
-        # Save defect grade (is_shippable = 0, no consumer QR issued)
-        conn.execute(
-            """
-            INSERT INTO sorted_lots (
-                pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
-                is_shippable, current_stage, sorted_at
-            ) VALUES (?, ?, 'DEFECT', '결점과', ?, 0, 'B02', ?)
-            ON CONFLICT(pkg_id) DO UPDATE SET
-                grade_qty = excluded.grade_qty,
-                sorted_at = excluded.sorted_at
-            """,
-            (f"{lot_id}-DEF", lot_id, req.qty_defect, now_sec),
-        )
-
-        grade_defs = [
-            ("A", "상", req.qty_a, "4"),
-            ("B", "중", req.qty_b, "3"),
-            ("C", "하", req.qty_c, "2"),
-        ]
-        results = []
-        for g_code, g_label, g_qty, suffix in grade_defs:
-            pkg_id = f"{lot_id}-{g_code}"
-            conn.execute(
+            # Save defect grade (is_shippable = 0, no consumer QR issued)
+            cur.execute(
                 """
                 INSERT INTO sorted_lots (
                     pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
                     is_shippable, current_stage, sorted_at
-                ) VALUES (?, ?, ?, ?, ?, 1, 'B02', ?)
-                ON CONFLICT(pkg_id) DO UPDATE SET
-                    grade_qty = excluded.grade_qty,
-                    sorted_at = excluded.sorted_at
+                ) VALUES (%s, %s, 'DEFECT', '결점과', %s, 0, 'B02', %s)
+                ON DUPLICATE KEY UPDATE
+                    grade_qty = VALUES(grade_qty),
+                    sorted_at = VALUES(sorted_at)
                 """,
-                (pkg_id, lot_id, g_code, g_label, g_qty, now_sec),
+                (f"{lot_id}-DEF", lot_id, req.qty_defect, now_sec),
             )
-            icon_base = COLORLESS_ICON_BY_FRUIT.get(fruit_key, "apple.png").replace(".png", "")
-            icon_file = f"{icon_base}{suffix}.png"
-            qr_url = f"{base_url}/consumer?id={pkg_id}" if base_url else f"/consumer?id={pkg_id}"
-            results.append({
-                "pkg_id": pkg_id,
-                "grade_code": g_code,
-                "grade_label_ko": g_label,
-                "grade_qty": g_qty,
-                "consumer_url": qr_url,
-                "qr_image": generate_qr_data_uri(qr_url, icon_file),
-                "qr_icon": f"/assets/qr_icons/{icon_file}",
-            })
+
+            grade_defs = [
+                ("A", "상", req.qty_a, "4"),
+                ("B", "중", req.qty_b, "3"),
+                ("C", "하", req.qty_c, "2"),
+            ]
+            results = []
+            for g_code, g_label, g_qty, suffix in grade_defs:
+                pkg_id = f"{lot_id}-{g_code}"
+                cur.execute(
+                    """
+                    INSERT INTO sorted_lots (
+                        pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
+                        is_shippable, current_stage, sorted_at
+                    ) VALUES (%s, %s, %s, %s, %s, 1, 'B02', %s)
+                    ON DUPLICATE KEY UPDATE
+                        grade_qty = VALUES(grade_qty),
+                        sorted_at = VALUES(sorted_at)
+                    """,
+                    (pkg_id, lot_id, g_code, g_label, g_qty, now_sec),
+                )
+                icon_base = COLORLESS_ICON_BY_FRUIT.get(fruit_key, "apple.png").replace(".png", "")
+                icon_file = f"{icon_base}{suffix}.png"
+                qr_url = f"{base_url}/consumer?id={pkg_id}" if base_url else f"/consumer?id={pkg_id}"
+                results.append({
+                    "pkg_id": pkg_id,
+                    "grade_code": g_code,
+                    "grade_label_ko": g_label,
+                    "grade_qty": g_qty,
+                    "consumer_url": qr_url,
+                    "qr_image": generate_qr_data_uri(qr_url, icon_file),
+                    "qr_icon": f"/assets/qr_icons/{icon_file}",
+                })
         conn.commit()
     finally:
         conn.close()
@@ -791,7 +810,7 @@ def serve_dashboard():
     if os.path.exists(dashboard_path):
         return FileResponse(dashboard_path)
     return HTMLResponse(
-        "<h2>6_Agri_Traceability Backend Ready (7-Table ERD SQLite)</h2>"
+        "<h2>6_Agri_Traceability Backend Ready (7-Table ERD MariaDB)</h2>"
         "<p>Step 4에서 <code>frontend/dashboard.html</code>이 연결됩니다.</p>"
         "<p>API 확인: <a href='/api/health'>/api/health</a> · <a href='/api/lots'>/api/lots</a> · <a href='/docs'>/docs</a></p>"
     )

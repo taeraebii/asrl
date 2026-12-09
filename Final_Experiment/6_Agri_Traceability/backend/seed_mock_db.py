@@ -1,11 +1,12 @@
 """
-6_Agri_Traceability - 7-Table ERD Mock Database Seeder (SQLite)
----------------------------------------------------------------
-Populates `backend/agri_traceability.db` strictly following the 7-table `lab225_v2` ERD:
+6_Agri_Traceability - 7-Table ERD Mock Database Seeder (MariaDB)
+----------------------------------------------------------------
+Populates MariaDB database (`DB_NAME`, default `agri_traceability`) strictly
+following the 7-table `lab225_v2` ERD:
   1. vehicles         (4 FDT apple-pod sensor devices)
   2. harvest_lots     (15 lots, current_stage='B01', seasonal harvest dates, storage_out_date)
   3. sorted_lots      (45 grade packages: 15 lots x A/B/C, current_stage='B02')
-  4. stage_events     (405 rows: A01~B02 pkg_id=NULL [90], B03~D01 per pkg_id [315])
+  4. stage_events     (A01~B02 pkg_id=NULL, B03~D01 per pkg_id)
   5. transport_runs   (FDT sessions: farm storage, leg1 road, APC storage, leg2 road)
   6. sensor_telemetry (Real road GPS coordinates + time-series temp/humi/g-force)
   7. shipments        (Links harvest_lots/sorted_lots to transport_runs)
@@ -18,14 +19,13 @@ from datetime import datetime, timedelta
 import hashlib
 import json
 import os
-import sqlite3
 import urllib.request
 
 from catalog import MASTER_LOT_SPECS, build_lot_id
+from db import DB_HOST, DB_NAME, get_connection
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "agri_traceability.db")
-SCHEMA_PATH = os.path.join(BASE_DIR, "schema_sqlite.sql")
+SCHEMA_PATH = os.path.join(BASE_DIR, "schema_mariadb.sql")
 
 VEHICLES = [
     ("carrier-c6-01", "truck01", "FDT 1호 (carrier-c6-01)", "coldchain/truck01/sensor", 1),
@@ -180,7 +180,7 @@ def build_series_values(avg_v: float, min_v: float, max_v: float, n: int) -> lis
 
 
 def insert_fdt_session(
-    cur: sqlite3.Cursor,
+    cur,
     run_id: str,
     device_id: str,
     run_type: str,
@@ -219,7 +219,7 @@ def insert_fdt_session(
             run_id, device_id, run_type, started_at, ended_at,
             packet_cnt, valid_gps_cnt, min_temp, max_temp, avg_temp,
             max_g_force, max_speed, shock_cnt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0)
         """,
         (
             run_id, device_id, run_type, fmt_dt_sec(start_dt), fmt_dt_sec(end_dt),
@@ -227,15 +227,10 @@ def insert_fdt_session(
         ),
     )
 
+    telemetry_rows = []
     for i, (lat, lng) in enumerate(track_coords):
         m_dt = start_dt + timedelta(seconds=step_sec * i)
-        cur.execute(
-            """
-            INSERT INTO sensor_telemetry (
-                run_id, device_id, measured_at, temperature, humidity,
-                lux, g_force, speed, lat, lng, gps_state, event_type, raw_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+        telemetry_rows.append(
             (
                 run_id,
                 device_id,
@@ -250,15 +245,24 @@ def insert_fdt_session(
                 "FIX" if is_transit else "INDOOR",
                 "TRANSIT" if is_transit else "STORAGE",
                 "OK",
-            ),
+            )
         )
+    cur.executemany(
+        """
+        INSERT INTO sensor_telemetry (
+            run_id, device_id, measured_at, temperature, humidity,
+            lux, g_force, speed, lat, lng, gps_state, event_type, raw_status
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        telemetry_rows,
+    )
 
     cur.execute(
         """
         INSERT INTO shipments (
             leg_no, lot_id, pkg_id, device_id, run_id,
             departed_at, arrived_at, status, gps_points_cnt, avg_temp, max_g_force
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ARRIVED', ?, ?, ?)
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'ARRIVED', %s, %s, %s)
         """,
         (
             leg_no, lot_id, pkg_id, device_id, run_id,
@@ -267,246 +271,263 @@ def insert_fdt_session(
     )
 
 
+def _execute_sql_script(cur, sql_text: str) -> None:
+    """Execute a multi-statement MariaDB SQL file statement-by-statement."""
+    lines = []
+    for line in sql_text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("--"):
+            continue
+        lines.append(line)
+    cleaned = "\n".join(lines)
+    for stmt in cleaned.split(";"):
+        stmt = stmt.strip()
+        if stmt:
+            cur.execute(stmt)
+
+
 def seed_database():
     with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
         schema_sql = f.read()
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.executescript(schema_sql)
-    cur = conn.cursor()
+    conn = get_connection(use_database=True)
+    try:
+        with conn.cursor() as cur:
+            _execute_sql_script(cur, schema_sql)
 
-    # 1. vehicles (4 FDT sensor devices)
-    for dev_id, truck_id, truck_name, topic, active in VEHICLES:
-        cur.execute(
-            """
-            INSERT INTO vehicles (device_id, truck_id, truck_name, mqtt_topic, is_active, created_at)
-            VALUES (?, ?, ?, ?, ?, '2026-01-10 09:00:00')
-            """,
-            (dev_id, truck_id, truck_name, topic, active),
-        )
-
-    print("[INFO] Fetching real road GPS tracks for 15 lots (saved directly into sensor_telemetry)...")
-
-    # 2~7. 15 seasonal lots x 3 grades
-    for idx, sp in enumerate(MASTER_LOT_SPECS, start=1):
-        lot_id = build_lot_id(sp)
-        base_day = datetime.strptime(sp["harvest_date"], "%Y-%m-%d")
-
-        skip_farm, skip_apc = STORAGE_SKIP_MAP.get(sp["fm"], (False, False))
-
-        # Farm timeline (A01 ~ A04)
-        a01_dt = base_day.replace(hour=8, minute=30)
-        if skip_farm:
-            a02_dt = None
-            a03_dt = None
-            a04_dt = a01_dt + timedelta(minutes=90)
-        else:
-            a02_dt = base_day.replace(hour=11, minute=0)
-            a03_dt = a02_dt + timedelta(hours=sp["farm_hours"])
-            a04_dt = a03_dt + timedelta(minutes=35)
-
-        # APC common stages (B01 ~ B02)
-        b01_dt = a04_dt + timedelta(minutes=55)
-        b02_dt = b01_dt + timedelta(minutes=70)
-
-        # Real road tracks fetched once & stored in DB
-        leg1_track = fetch_road_track_once(sp["farm_coords"], sp["apc_coords"], target_n=14)
-        leg2_track = fetch_road_track_once(sp["apc_coords"], sp["retail_coords"], target_n=28)
-
-        # 2. harvest_lots (raw colorless QR stage up to B01 APC receiving)
-        qty_a, qty_b, qty_c, qty_def = LOT_QTY_DISTRIBUTION.get(sp["fm"], (24, 20, 12, 4))
-        total_lot_qty = qty_a + qty_b + qty_c + qty_def
-        grade_meta = [("A", "상", qty_a), ("B", "중", qty_b), ("C", "하", qty_c)]
-
-        phone_prefix = AREA_PHONE_PREFIX.get(sp["fm"], "063-210")
-        farmer_phone = f"{phone_prefix}-{1000 + idx:04d}"
-        cur.execute(
-            """
-            INSERT INTO harvest_lots (
-                lot_id, origin_zip, farmer_code, crop_code, fruit_type, variety,
-                farmer_phone, cultivation, harvest_no, total_qty,
-                harvest_date, storage_date, storage_out_date, deliver_date, ag_practice,
-                current_stage, protocol_ver, is_test, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, NULL, 'B01', 'v4', 0, ?)
-            """,
-            (
-                lot_id, sp["zip"], sp["fm"], sp["crop"], sp["fruit_type"], sp["variety_en"],
-                farmer_phone, sp["cultivation"], total_lot_qty,
-                sp["harvest_date"],
-                a02_dt.strftime("%Y-%m-%d") if a02_dt else None,
-                a03_dt.strftime("%Y-%m-%d") if a03_dt else None,
-                a04_dt.strftime("%Y-%m-%d"),
-                fmt_dt_sec(a01_dt),
-            ),
-        )
-
-        # 4a. stage_events for A01 ~ B02 (pkg_id = NULL, shared raw lot)
-        common_events = [
-            ("A01", a01_dt, sp["farm_coords"][0], sp["farm_coords"][1], None, None),
-        ]
-        if not skip_farm:
-            common_events.extend([
-                ("A02", a02_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
-                ("A03", a03_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
-            ])
-        common_events.extend([
-            ("A04", a04_dt, sp["farm_coords"][0], sp["farm_coords"][1], None, None),
-            ("B01", b01_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
-            ("B02", b02_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
-        ])
-        for code, dt_val, lat, lng, temp, humi in common_events:
-            cur.execute(
-                """
-                INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
-                VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (lot_id, code, fmt_dt(dt_val), lat, lng, temp, humi, make_hash(f"{lot_id}:LOT:{code}:{dt_val}")),
-            )
-
-        # 5~7a. Farm Cold Storage Session (leg_no=0, pkg_id=NULL) — skipped when skip_farm=True
-        if not skip_farm:
-            insert_fdt_session(
-                cur=cur,
-                run_id=f"RUN-{lot_id}-FARM",
-                device_id=sp["device_id"],
-                run_type="FARM_STORAGE",
-                leg_no=0,
-                lot_id=lot_id,
-                pkg_id=None,
-                start_dt=a02_dt,
-                end_dt=a03_dt,
-                temp_tuple=sp["farm_temp"],
-                humi_tuple=sp["farm_humi"],
-                track_coords=[sp["farm_coords"]] * 8,
-            )
-
-        # 5~7b. Leg 1 Road Transport: Farm -> APC (leg_no=1, pkg_id=NULL, real road GPS in sensor_telemetry)
-        insert_fdt_session(
-            cur=cur,
-            run_id=f"RUN-{lot_id}-LEG1",
-            device_id=sp["device_id"],
-            run_type="FARM_TO_APC",
-            leg_no=1,
-            lot_id=lot_id,
-            pkg_id=None,
-            start_dt=a04_dt,
-            end_dt=b01_dt,
-            temp_tuple=sp["trans_temp"],
-            humi_tuple=sp["trans_humi"],
-            track_coords=leg1_track,
-        )
-
-        # 3a. sorted_lots defect row (is_shippable = 0, excluded from consumer QR)
-        cur.execute(
-            """
-            INSERT INTO sorted_lots (
-                pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
-                is_shippable, current_stage, sorted_at
-            ) VALUES (?, ?, 'DEFECT', '결점과', ?, 0, 'B02', ?)
-            """,
-            (f"{lot_id}-DEF", lot_id, qty_def, fmt_dt_sec(b02_dt)),
-        )
-
-        # 3b. sorted_lots (B02 split -> 3 colored QR packages) & Post-sorting events/sessions
-        for g_idx, (g_code, g_label, g_qty) in enumerate(grade_meta):
-            pkg_id = f"{lot_id}-{g_code}"
-            cur.execute(
-                """
-                INSERT INTO sorted_lots (
-                    pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
-                    is_shippable, current_stage, sorted_at
-                ) VALUES (?, ?, ?, ?, ?, 1, 'B02', ?)
-                """,
-                (pkg_id, lot_id, g_code, g_label, g_qty, fmt_dt_sec(b02_dt)),
-            )
-
-            offset_min = g_idx * 10
-            b03_dt = b02_dt + timedelta(minutes=55 + offset_min)
-            if skip_apc:
-                b04_dt = None
-                b05_dt = None
-                b06_dt = b03_dt + timedelta(minutes=35)
-            else:
-                b04_dt = b03_dt + timedelta(minutes=15)
-                b05_dt = b04_dt + timedelta(hours=sp["apc_hours"])
-                b06_dt = b05_dt + timedelta(minutes=40)
-            c01_dt = b06_dt + timedelta(minutes=20)
-            c02_dt = c01_dt + timedelta(hours=sp["trans_hours"])
-            d01_dt = c02_dt + timedelta(minutes=25)
-
-            pkg_events = [
-                ("B03", b03_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
-            ]
-            if not skip_apc:
-                pkg_events.extend([
-                    ("B04", b04_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
-                    ("B05", b05_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
-                ])
-            pkg_events.extend([
-                ("B06", b06_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
-                ("C01", c01_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["trans_temp"][0], sp["trans_humi"][0]),
-                ("C02", c02_dt, sp["retail_coords"][0], sp["retail_coords"][1], sp["trans_temp"][0], sp["trans_humi"][0]),
-                ("D01", d01_dt, sp["retail_coords"][0], sp["retail_coords"][1], None, None),
-            ])
-            for code, dt_val, lat, lng, temp, humi in pkg_events:
+            # 1. vehicles (4 FDT sensor devices)
+            for dev_id, truck_id, truck_name, topic, active in VEHICLES:
                 cur.execute(
                     """
-                    INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO vehicles (device_id, truck_id, truck_name, mqtt_topic, is_active, created_at)
+                    VALUES (%s, %s, %s, %s, %s, '2026-01-10 09:00:00')
                     """,
-                    (lot_id, pkg_id, code, fmt_dt(dt_val), lat, lng, temp, humi, make_hash(f"{pkg_id}:{code}:{dt_val}")),
+                    (dev_id, truck_id, truck_name, topic, active),
                 )
 
-            # APC Internal Cold Storage Session (leg_no=2, per pkg_id) — skipped when skip_apc=True
-            if not skip_apc:
+            print("[INFO] Fetching real road GPS tracks for 15 lots (saved directly into sensor_telemetry)...")
+
+            # 2~7. 15 seasonal lots x 3 grades
+            for idx, sp in enumerate(MASTER_LOT_SPECS, start=1):
+                lot_id = build_lot_id(sp)
+                base_day = datetime.strptime(sp["harvest_date"], "%Y-%m-%d")
+
+                skip_farm, skip_apc = STORAGE_SKIP_MAP.get(sp["fm"], (False, False))
+
+                # Farm timeline (A01 ~ A04)
+                a01_dt = base_day.replace(hour=8, minute=30)
+                if skip_farm:
+                    a02_dt = None
+                    a03_dt = None
+                    a04_dt = a01_dt + timedelta(minutes=90)
+                else:
+                    a02_dt = base_day.replace(hour=11, minute=0)
+                    a03_dt = a02_dt + timedelta(hours=sp["farm_hours"])
+                    a04_dt = a03_dt + timedelta(minutes=35)
+
+                # APC common stages (B01 ~ B02)
+                b01_dt = a04_dt + timedelta(minutes=55)
+                b02_dt = b01_dt + timedelta(minutes=70)
+
+                # Real road tracks fetched once & stored in DB
+                leg1_track = fetch_road_track_once(sp["farm_coords"], sp["apc_coords"], target_n=14)
+                leg2_track = fetch_road_track_once(sp["apc_coords"], sp["retail_coords"], target_n=28)
+
+                # 2. harvest_lots (raw colorless QR stage up to B01 APC receiving)
+                qty_a, qty_b, qty_c, qty_def = LOT_QTY_DISTRIBUTION.get(sp["fm"], (24, 20, 12, 4))
+                total_lot_qty = qty_a + qty_b + qty_c + qty_def
+                grade_meta = [("A", "상", qty_a), ("B", "중", qty_b), ("C", "하", qty_c)]
+
+                phone_prefix = AREA_PHONE_PREFIX.get(sp["fm"], "063-210")
+                farmer_phone = f"{phone_prefix}-{1000 + idx:04d}"
+                cur.execute(
+                    """
+                    INSERT INTO harvest_lots (
+                        lot_id, origin_zip, farmer_code, crop_code, fruit_type, variety,
+                        farmer_phone, cultivation, harvest_no, total_qty,
+                        harvest_date, storage_date, storage_out_date, deliver_date, ag_practice,
+                        current_stage, protocol_ver, is_test, created_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, NULL, 'B01', 'v4', 0, %s)
+                    """,
+                    (
+                        lot_id, sp["zip"], sp["fm"], sp["crop"], sp["fruit_type"], sp["variety_en"],
+                        farmer_phone, sp["cultivation"], total_lot_qty,
+                        sp["harvest_date"],
+                        a02_dt.strftime("%Y-%m-%d") if a02_dt else None,
+                        a03_dt.strftime("%Y-%m-%d") if a03_dt else None,
+                        a04_dt.strftime("%Y-%m-%d"),
+                        fmt_dt_sec(a01_dt),
+                    ),
+                )
+
+                # 4a. stage_events for A01 ~ B02 (pkg_id = NULL, shared raw lot)
+                common_events = [
+                    ("A01", a01_dt, sp["farm_coords"][0], sp["farm_coords"][1], None, None),
+                ]
+                if not skip_farm:
+                    common_events.extend([
+                        ("A02", a02_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
+                        ("A03", a03_dt, sp["farm_coords"][0], sp["farm_coords"][1], sp["farm_temp"][0], sp["farm_humi"][0]),
+                    ])
+                common_events.extend([
+                    ("A04", a04_dt, sp["farm_coords"][0], sp["farm_coords"][1], None, None),
+                    ("B01", b01_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
+                    ("B02", b02_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
+                ])
+                for code, dt_val, lat, lng, temp, humi in common_events:
+                    cur.execute(
+                        """
+                        INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
+                        VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (lot_id, code, fmt_dt_sec(dt_val), lat, lng, temp, humi, make_hash(f"{lot_id}:LOT:{code}:{dt_val}")),
+                    )
+
+                # 5~7a. Farm Cold Storage Session (leg_no=0, pkg_id=NULL) — skipped when skip_farm=True
+                if not skip_farm:
+                    insert_fdt_session(
+                        cur=cur,
+                        run_id=f"RUN-{lot_id}-FARM",
+                        device_id=sp["device_id"],
+                        run_type="FARM_STORAGE",
+                        leg_no=0,
+                        lot_id=lot_id,
+                        pkg_id=None,
+                        start_dt=a02_dt,
+                        end_dt=a03_dt,
+                        temp_tuple=sp["farm_temp"],
+                        humi_tuple=sp["farm_humi"],
+                        track_coords=[sp["farm_coords"]] * 8,
+                    )
+
+                # 5~7b. Leg 1 Road Transport: Farm -> APC (leg_no=1, pkg_id=NULL, real road GPS in sensor_telemetry)
                 insert_fdt_session(
                     cur=cur,
-                    run_id=f"RUN-{pkg_id}-APC",
+                    run_id=f"RUN-{lot_id}-LEG1",
                     device_id=sp["device_id"],
-                    run_type="APC_STORAGE",
-                    leg_no=2,
+                    run_type="FARM_TO_APC",
+                    leg_no=1,
                     lot_id=lot_id,
-                    pkg_id=pkg_id,
-                    start_dt=b04_dt,
-                    end_dt=b05_dt,
-                    temp_tuple=sp["apc_temp"],
-                    humi_tuple=sp["apc_humi"],
-                    track_coords=[sp["apc_coords"]] * 8,
+                    pkg_id=None,
+                    start_dt=a04_dt,
+                    end_dt=b01_dt,
+                    temp_tuple=sp["trans_temp"],
+                    humi_tuple=sp["trans_humi"],
+                    track_coords=leg1_track,
                 )
 
-            # Leg 2 Road Transport: APC -> Retail (leg_no=3, per pkg_id, real road GPS in sensor_telemetry)
-            insert_fdt_session(
-                cur=cur,
-                run_id=f"RUN-{pkg_id}-TRANS",
-                device_id=sp["device_id"],
-                run_type="FIELD_DRIVE",
-                leg_no=3,
-                lot_id=lot_id,
-                pkg_id=pkg_id,
-                start_dt=c01_dt,
-                end_dt=c02_dt,
-                temp_tuple=sp["trans_temp"],
-                humi_tuple=sp["trans_humi"],
-                track_coords=leg2_track,
-            )
+                # 3a. sorted_lots defect row (is_shippable = 0, excluded from consumer QR)
+                cur.execute(
+                    """
+                    INSERT INTO sorted_lots (
+                        pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
+                        is_shippable, current_stage, sorted_at
+                    ) VALUES (%s, %s, 'DEFECT', '결점과', %s, 0, 'B02', %s)
+                    """,
+                    (f"{lot_id}-DEF", lot_id, qty_def, fmt_dt_sec(b02_dt)),
+                )
 
-    conn.commit()
+                # 3b. sorted_lots (B02 split -> 3 colored QR packages) & Post-sorting events/sessions
+                for g_idx, (g_code, g_label, g_qty) in enumerate(grade_meta):
+                    pkg_id = f"{lot_id}-{g_code}"
+                    cur.execute(
+                        """
+                        INSERT INTO sorted_lots (
+                            pkg_id, lot_id, grade_code, grade_label_ko, grade_qty,
+                            is_shippable, current_stage, sorted_at
+                        ) VALUES (%s, %s, %s, %s, %s, 1, 'B02', %s)
+                        """,
+                        (pkg_id, lot_id, g_code, g_label, g_qty, fmt_dt_sec(b02_dt)),
+                    )
 
-    counts = {
-        tbl: cur.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
-        for tbl in [
-            "vehicles",
-            "harvest_lots",
-            "sorted_lots",
-            "stage_events",
-            "transport_runs",
-            "sensor_telemetry",
-            "shipments",
-        ]
-    }
-    conn.close()
+                    offset_min = g_idx * 10
+                    b03_dt = b02_dt + timedelta(minutes=55 + offset_min)
+                    if skip_apc:
+                        b04_dt = None
+                        b05_dt = None
+                        b06_dt = b03_dt + timedelta(minutes=35)
+                    else:
+                        b04_dt = b03_dt + timedelta(minutes=15)
+                        b05_dt = b04_dt + timedelta(hours=sp["apc_hours"])
+                        b06_dt = b05_dt + timedelta(minutes=40)
+                    c01_dt = b06_dt + timedelta(minutes=20)
+                    c02_dt = c01_dt + timedelta(hours=sp["trans_hours"])
+                    d01_dt = c02_dt + timedelta(minutes=25)
 
-    print(f"[OK] 7-Table ERD SQLite DB seeded with real road GPS tracks: {DB_PATH}")
+                    pkg_events = [
+                        ("B03", b03_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
+                    ]
+                    if not skip_apc:
+                        pkg_events.extend([
+                            ("B04", b04_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
+                            ("B05", b05_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["apc_temp"][0], sp["apc_humi"][0]),
+                        ])
+                    pkg_events.extend([
+                        ("B06", b06_dt, sp["apc_coords"][0], sp["apc_coords"][1], None, None),
+                        ("C01", c01_dt, sp["apc_coords"][0], sp["apc_coords"][1], sp["trans_temp"][0], sp["trans_humi"][0]),
+                        ("C02", c02_dt, sp["retail_coords"][0], sp["retail_coords"][1], sp["trans_temp"][0], sp["trans_humi"][0]),
+                        ("D01", d01_dt, sp["retail_coords"][0], sp["retail_coords"][1], None, None),
+                    ])
+                    for code, dt_val, lat, lng, temp, humi in pkg_events:
+                        cur.execute(
+                            """
+                            INSERT INTO stage_events (lot_id, pkg_id, stage_code, event_at, lat, lng, temp, humi, tx_hash)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            """,
+                            (lot_id, pkg_id, code, fmt_dt_sec(dt_val), lat, lng, temp, humi, make_hash(f"{pkg_id}:{code}:{dt_val}")),
+                        )
+
+                    # APC Internal Cold Storage Session (leg_no=2, per pkg_id) — skipped when skip_apc=True
+                    if not skip_apc:
+                        insert_fdt_session(
+                            cur=cur,
+                            run_id=f"RUN-{pkg_id}-APC",
+                            device_id=sp["device_id"],
+                            run_type="APC_STORAGE",
+                            leg_no=2,
+                            lot_id=lot_id,
+                            pkg_id=pkg_id,
+                            start_dt=b04_dt,
+                            end_dt=b05_dt,
+                            temp_tuple=sp["apc_temp"],
+                            humi_tuple=sp["apc_humi"],
+                            track_coords=[sp["apc_coords"]] * 8,
+                        )
+
+                    # Leg 2 Road Transport: APC -> Retail (leg_no=3, per pkg_id, real road GPS in sensor_telemetry)
+                    insert_fdt_session(
+                        cur=cur,
+                        run_id=f"RUN-{pkg_id}-TRANS",
+                        device_id=sp["device_id"],
+                        run_type="FIELD_DRIVE",
+                        leg_no=3,
+                        lot_id=lot_id,
+                        pkg_id=pkg_id,
+                        start_dt=c01_dt,
+                        end_dt=c02_dt,
+                        temp_tuple=sp["trans_temp"],
+                        humi_tuple=sp["trans_humi"],
+                        track_coords=leg2_track,
+                    )
+
+            conn.commit()
+
+            counts = {}
+            for tbl in [
+                "vehicles",
+                "harvest_lots",
+                "sorted_lots",
+                "stage_events",
+                "transport_runs",
+                "sensor_telemetry",
+                "shipments",
+            ]:
+                cur.execute(f"SELECT COUNT(*) AS cnt FROM {tbl}")
+                counts[tbl] = cur.fetchone()["cnt"]
+    finally:
+        conn.close()
+
+    print(f"[OK] 7-Table ERD MariaDB seeded with real road GPS tracks: {DB_HOST}/{DB_NAME}")
     for k, v in counts.items():
         print(f"     - {k:18s}: {v}")
 
