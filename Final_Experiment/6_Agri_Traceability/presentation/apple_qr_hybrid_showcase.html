@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>시안 A+B 하이브리드 — 사과 3대 품질인자 QR</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1800px;
+      height: 920px;
+      overflow: hidden;
+      font-family: "Pretendard", "Malgun Gothic", sans-serif;
+      background: #f6f8f7;
+      color: #161c19;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      width: 1800px;
+      height: 920px;
+      padding: 44px 58px 38px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 88% 8%, rgba(21,105,71,0.06), transparent 42%), #f7f9f7;
+    }
+    .header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding-bottom: 18px;
+      border-bottom: 2px solid #dfe7e2;
+    }
+    .header h1 {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #121a16;
+    }
+    .header h1 span { color: #156947; }
+    .header p {
+      margin-top: 6px;
+      font-size: 17.5px;
+      color: #54615a;
+      font-weight: 500;
+    }
+    .ring-guide {
+      background: #ffffff;
+      border: 1.5px solid #dce5df;
+      border-radius: 14px;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #2f3b35;
+      box-shadow: 0 3px 10px -4px rgba(18,26,22,0.06);
+    }
+    .rg-item { display: inline-flex; align-items: center; gap: 7px; }
+    .rg-dot { width: 12px; height: 12px; border-radius: 999px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      flex: 1;
+      margin: 24px 0 18px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #dfe7e2;
+      border-radius: 22px;
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 8px 24px -10px rgba(18,26,22,0.08);
+    }
+    .card-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .case-badge {
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: #e8f4ee;
+      color: #156947;
+    }
+    .taste-name {
+      font-size: 21px;
+      font-weight: 800;
+      color: #121a16;
+      letter-spacing: -0.02em;
+    }
+
+    /* Integrated Hybrid Sticker */
+    .sticker {
+      margin: 18px 0;
+      background: #ffffff;
+      border: 2.5px solid #161c19;
+      border-radius: 22px;
+      padding: 16px 18px 14px;
+      width: 348px;
+      box-shadow: 0 12px 28px -12px rgba(18,26,22,0.18);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .sticker img {
+      width: 300px;
+      height: 300px;
+      display: block;
+    }
+    .legend-bar {
+      width: 100%;
+      border-top: 1.5px solid #e6ebe8;
+      padding-top: 11px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .l-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .l-top {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1e2822;
+    }
+    .l-top i {
+      width: 8px; height: 8px; border-radius: 999px; display: inline-block;
+    }
+    .segs {
+      display: flex;
+      gap: 4px;
+    }
+    .seg {
+      width: 22px;
+      height: 7px;
+      border-radius: 999px;
+      background: #e3e8e5;
+    }
+    .seg.r { background: #e03131; }
+    .seg.g { background: #5c940d; }
+    .seg.b { background: #1854a8; }
+
+    .card-desc {
+      width: 100%;
+      background: #f8faf8;
+      border: 1px solid #e5ece7;
+      border-radius: 12px;
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: #46544d;
+      line-height: 1.45;
+    }
+    .card-desc b { color: #121a16; }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid #dfe7e2;
+      font-size: 14px;
+      color: #55635c;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1><span>시안 A+B 하이브리드</span> · 3칸 눈금 링 + 하단 초미니 범례</h1>
+        <p>QR 중앙의 3분할 눈금 링으로 디자인 독창성을 살리고, 하단 1줄 범례로 전 연령 소비자 직관성 100% 확보</p>
+      </div>
+      <div class="ring-guide">
+        <span>중앙 링 위치:</span>
+        <span class="rg-item"><span class="rg-dot" style="background:#e03131;"></span>상단 = 당도</span>
+        <span class="rg-item"><span class="rg-dot" style="background:#5c940d;"></span>우측 = 신맛</span>
+        <span class="rg-item"><span class="rg-dot" style="background:#1854a8;"></span>좌측 = 경도</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Case 1 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 1 · 홍로 특선</span>
+          <span class="taste-name">달콤 · 아삭형</span>
+        </div>
+        <div class="sticker">
+          <img src="qr_concepts/hybrid_1.png" alt="예시 1" />
+          <div class="legend-bar">
+            <div class="l-col">
+              <span class="l-top"><i style="background:#e03131;"></i>당도</span>
+              <div class="segs"><span class="seg r"></span><span class="seg r"></span><span class="seg r"></span></div>
+            </div>
+            <div class="l-col">
+              <span class="l-top"><i style="background:#5c940d;"></i>신맛</span>
+              <div class="segs"><span class="seg g"></span><span class="seg g"></span><span class="seg"></span></div>
+            </div>
+            <div class="l-col">
+              <span class="l-top"><i style="background:#1854a8;"></i>경도</span>
+              <div class="segs"><span class="seg b"></span><span class="seg b"></span><span class="seg b"></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card-desc">
+          <b>당도 상 (3칸) · 신맛 중 (2칸) · 경도 상 (3칸)</b><br/>
+          진한 단맛과 단단하고 아삭한 식감을 선호하는 소비자용
+        </div>
+      </div>
+
+      <!-- Case 2 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 2 · 부사 표준</span>
+          <span class="taste-name">새콤 · 균형형</span>
+        </div>
+        <div class="sticker">
+          <img src="qr_concepts/hybrid_2.png" alt="예시 2" />
+          <div class="legend-bar">
+            <div class="l-col">
+              <span class="l-top"><i style="background:#e03131;"></i>당도</span>
+              <div class="segs"><span class="seg r"></span><span class="seg r"></span><span class="seg"></span></div>
+            </div>
+            <div class="l-col">
+              <span class="l-top"><i style="background:#5c940d;"></i>신맛</span>
+              <div class="segs"><span class="seg g"></span><span class="seg g"></span><span class="seg g"></span></div>
+            </div>
+            <div class="l-col">
+              <span class="l-top"><i style="background:#1854a8;"></i>경도</span>
+              <div class="segs"><span class="seg b"></span><span class="seg b"></span><span class="seg"></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card-desc">
+          <b>당도 중 (2칸) · 신맛 상 (3칸) · 경도 중 (2칸)</b><br/>
+          상큼한 산미가 살아있는 깔끔한 맛을 선호하는 소비자용
+        </div>
+      </div>
+
+      <!-- Case 3 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 3 · 숙성 실속</span>
+          <span class="taste-name">달콤 · 부드러움</span>
+        </div>
+        <div class="sticker">
+          <img src="qr_concepts/hybrid_3.png" alt="예시 3" />
+          <div class="legend-bar">
+            <div class="l-col">
+              <span class="l-top"><i style="background:#e03131;"></i>당도</span>
+              <div class="segs"><span class="seg r"></span><span class="seg r"></span><span class="seg r"></span></div>
+            </div>
+            <div class="l-col">
+              <span class="l-top"><i style="background:#5c940d;"></i>신맛</span>
+              <div class="segs"><span class="seg g"></span><span class="seg"></span><span class="seg"></span></div>
+            </div>
+            <div class="l-col">
+              <span class="l-top"><i style="background:#1854a8;"></i>경도</span>
+              <div class="segs"><span class="seg b"></span><span class="seg"></span><span class="seg"></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card-desc">
+          <b>당도 상 (3칸) · 신맛 하 (1칸) · 경도 하 (1칸)</b><br/>
+          신맛이 적고 부드러워 어르신·어린이가 먹기 편한 사과
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div>※ 중앙 링이 3칸 눈금으로 분할되어 단독으로도 상·중·하 즉시 판별 · 하단 컬러 바가 동일 색상으로 직관 보조</div>
+      <div>QR 본체 100% 흑백 대비 유지 (스캔 성공률 최상) · 3개 모두 실제 스캔 가능</div>
+    </div>
+  </div>
+</body>
+</html>

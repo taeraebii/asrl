@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>시안 C 업그레이드 — 3모서리 파인더 + 3칸 눈금 바</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1800px;
+      height: 920px;
+      overflow: hidden;
+      font-family: "Pretendard", "Malgun Gothic", sans-serif;
+      background: #f6f8f7;
+      color: #161c19;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      width: 1800px;
+      height: 920px;
+      padding: 44px 58px 38px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 88% 8%, rgba(21,105,71,0.06), transparent 42%), #f7f9f7;
+    }
+    .header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding-bottom: 18px;
+      border-bottom: 2px solid #dfe7e2;
+    }
+    .header h1 {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #121a16;
+    }
+    .header h1 span { color: #156947; }
+    .header p {
+      margin-top: 6px;
+      font-size: 17.5px;
+      color: #54615a;
+      font-weight: 500;
+    }
+    .guide {
+      background: #ffffff;
+      border: 1.5px solid #dce5df;
+      border-radius: 14px;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #2f3b35;
+      box-shadow: 0 3px 10px -4px rgba(18,26,22,0.06);
+    }
+    .g-item { display: inline-flex; align-items: center; gap: 7px; }
+    .g-sq { width: 12px; height: 12px; border-radius: 3px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      flex: 1;
+      margin: 24px 0 18px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #dfe7e2;
+      border-radius: 22px;
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 8px 24px -10px rgba(18,26,22,0.08);
+    }
+    .card-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .case-badge {
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: #e8f4ee;
+      color: #156947;
+    }
+    .taste-name {
+      font-size: 21px;
+      font-weight: 800;
+      color: #121a16;
+      letter-spacing: -0.02em;
+    }
+
+    /* Upgraded Concept C Frame with Corner 3-Tick Bars */
+    .c-frame {
+      margin: 14px 0;
+      background: #ffffff;
+      border: 2px solid #dfe6e1;
+      border-radius: 22px;
+      padding: 18px 22px 18px;
+      width: 360px;
+      box-shadow: 0 12px 28px -12px rgba(18,26,22,0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .edge-top {
+      width: 296px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .edge-bottom {
+      width: 296px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .corner-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .corner-bar.right { align-items: flex-end; }
+    .cb-lbl {
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .cb-lbl.r { color: #c92a2a; }
+    .cb-lbl.g { color: #4f8a10; }
+    .cb-lbl.b { color: #184e9e; }
+    .ticks {
+      display: flex;
+      gap: 4px;
+    }
+    .tk {
+      width: 24px;
+      height: 8px;
+      border-radius: 3px;
+      background: #e3e8e5;
+    }
+    .tk.r { background: #c92a2a; }
+    .tk.g { background: #5c940d; }
+    .tk.b { background: #184e9e; }
+    .scan-hint {
+      font-size: 11px;
+      font-weight: 700;
+      color: #8c9992;
+      letter-spacing: 0.02em;
+    }
+
+    .c-frame img {
+      width: 296px;
+      height: 296px;
+      display: block;
+    }
+
+    .card-desc {
+      width: 100%;
+      background: #f8faf8;
+      border: 1px solid #e5ece7;
+      border-radius: 12px;
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: #46544d;
+      line-height: 1.45;
+    }
+    .card-desc b { color: #121a16; }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid #dfe7e2;
+      font-size: 14px;
+      color: #55635c;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1><span>시안 C 업그레이드</span> · 3모서리 컬러 파인더 + 3칸 눈금 바</h1>
+        <p>QR 고유의 3개 파인더 패턴 색상을 진하게 유지(스캔 100%)하면서, 각 모서리 바깥 3칸 눈금으로 상·중·하를 명확히 구분</p>
+      </div>
+      <div class="guide">
+        <span>모서리 매핑:</span>
+        <span class="g-item"><span class="g-sq" style="background:#c92a2a;"></span>좌상 = 당도</span>
+        <span class="g-item"><span class="g-sq" style="background:#5c940d;"></span>우상 = 신맛</span>
+        <span class="g-item"><span class="g-sq" style="background:#184e9e;"></span>좌하 = 경도</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Case 1 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 1 · 홍로 특선</span>
+          <span class="taste-name">달콤 · 아삭형</span>
+        </div>
+        <div class="c-frame">
+          <div class="edge-top">
+            <div class="corner-bar">
+              <span class="cb-lbl r">당도 · 상</span>
+              <div class="ticks"><span class="tk r"></span><span class="tk r"></span><span class="tk r"></span></div>
+            </div>
+            <div class="corner-bar right">
+              <span class="cb-lbl g">신맛 · 중</span>
+              <div class="ticks"><span class="tk g"></span><span class="tk g"></span><span class="tk"></span></div>
+            </div>
+          </div>
+          <img src="qr_concepts/concept_c.png" alt="시안 C-1" />
+          <div class="edge-bottom">
+            <div class="corner-bar">
+              <div class="ticks"><span class="tk b"></span><span class="tk b"></span><span class="tk b"></span></div>
+              <span class="cb-lbl b">경도 · 상</span>
+            </div>
+            <span class="scan-hint">APPLE QUALITY QR</span>
+          </div>
+        </div>
+        <div class="card-desc">
+          <b>좌상 당도 3칸 · 우상 신맛 2칸 · 좌하 경도 3칸</b><br/>
+          진한 단맛과 아삭한 식감이 모서리 눈금으로 한눈에 구분
+        </div>
+      </div>
+
+      <!-- Case 2 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 2 · 부사 표준</span>
+          <span class="taste-name">새콤 · 균형형</span>
+        </div>
+        <div class="c-frame">
+          <div class="edge-top">
+            <div class="corner-bar">
+              <span class="cb-lbl r">당도 · 중</span>
+              <div class="ticks"><span class="tk r"></span><span class="tk r"></span><span class="tk"></span></div>
+            </div>
+            <div class="corner-bar right">
+              <span class="cb-lbl g">신맛 · 상</span>
+              <div class="ticks"><span class="tk g"></span><span class="tk g"></span><span class="tk g"></span></div>
+            </div>
+          </div>
+          <img src="qr_concepts/concept_c.png" alt="시안 C-2" />
+          <div class="edge-bottom">
+            <div class="corner-bar">
+              <div class="ticks"><span class="tk b"></span><span class="tk b"></span><span class="tk"></span></div>
+              <span class="cb-lbl b">경도 · 중</span>
+            </div>
+            <span class="scan-hint">APPLE QUALITY QR</span>
+          </div>
+        </div>
+        <div class="card-desc">
+          <b>좌상 당도 2칸 · 우상 신맛 3칸 · 좌하 경도 2칸</b><br/>
+          우측 상단 초록 눈금이 꽉 차 상큼한 산미를 즉시 전달
+        </div>
+      </div>
+
+      <!-- Case 3 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 3 · 숙성 실속</span>
+          <span class="taste-name">달콤 · 부드러움</span>
+        </div>
+        <div class="c-frame">
+          <div class="edge-top">
+            <div class="corner-bar">
+              <span class="cb-lbl r">당도 · 상</span>
+              <div class="ticks"><span class="tk r"></span><span class="tk r"></span><span class="tk r"></span></div>
+            </div>
+            <div class="corner-bar right">
+              <span class="cb-lbl g">신맛 · 하</span>
+              <div class="ticks"><span class="tk g"></span><span class="tk"></span><span class="tk"></span></div>
+            </div>
+          </div>
+          <img src="qr_concepts/concept_c.png" alt="시안 C-3" />
+          <div class="edge-bottom">
+            <div class="corner-bar">
+              <div class="ticks"><span class="tk b"></span><span class="tk"></span><span class="tk"></span></div>
+              <span class="cb-lbl b">경도 · 하</span>
+            </div>
+            <span class="scan-hint">APPLE QUALITY QR</span>
+          </div>
+        </div>
+        <div class="card-desc">
+          <b>좌상 당도 3칸 · 우상 신맛 1칸 · 좌하 경도 1칸</b><br/>
+          좌상 빨간 눈금만 강조되어 부드럽고 단 사과임을 직관 인지
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div>※ 파인더 패턴 본체(7×7 + 3×3)는 훼손하지 않고 진한 단색 유지 → 색 농도 방식의 인식률 저하·시각 혼동 문제를 동시 해결</div>
+      <div>QR 본체 실제 스캔 가능 · 텍스트 라벨 생략(눈금 바만 유지) 버전으로도 미니멀 적용 가능</div>
+    </div>
+  </div>
+</body>
+</html>

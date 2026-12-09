@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>사과 3대 품질인자 시각화 QR 디자인 시안 비교</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      font-family: "Pretendard", "Malgun Gothic", sans-serif;
+      background: #f6f8f7;
+      color: #161c19;
+      -webkit-font-smoothing: antialiased;
+    }
+    .board {
+      width: 1920px;
+      height: 1080px;
+      padding: 44px 56px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 90% 5%, rgba(21,105,71,0.06), transparent 40%), #f7f9f7;
+    }
+    .header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding-bottom: 18px;
+      border-bottom: 2px solid #dfe7e2;
+    }
+    .header h1 {
+      font-size: 38px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #121a16;
+    }
+    .header h1 span { color: #156947; }
+    .header p {
+      margin-top: 7px;
+      font-size: 18px;
+      font-weight: 500;
+      color: #54615a;
+    }
+    .sample-chip {
+      background: #ffffff;
+      border: 1.5px solid #dce5df;
+      border-radius: 14px;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 3px 10px -4px rgba(18,26,22,0.06);
+    }
+    .sample-chip .lbl { font-size: 13px; font-weight: 700; color: #67756e; }
+    .sample-chip .vals { display: flex; gap: 10px; margin-top: 4px; }
+    .pill {
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1.5px solid;
+    }
+    .p-sw { background: #fef1f1; border-color: #f4bebe; color: #c92a2a; }
+    .p-ac { background: #f3fae8; border-color: #c6e698; color: #4f8a10; }
+    .p-fm { background: #eef4fc; border-color: #bad4f5; color: #184e9e; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 22px;
+      flex: 1;
+      margin: 22px 0 16px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #dfe7e2;
+      border-radius: 20px;
+      padding: 22px 22px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 8px 22px -10px rgba(18,26,22,0.08);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tag {
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: #e8f4ee;
+      color: #156947;
+    }
+    .tag.star { background: #156947; color: #ffffff; }
+    .score {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #67756e;
+    }
+    .card-title {
+      margin-top: 10px;
+      font-size: 22px;
+      font-weight: 800;
+      color: #121a16;
+      letter-spacing: -0.02em;
+    }
+    .card-sub {
+      margin-top: 4px;
+      font-size: 14px;
+      color: #5b6962;
+      line-height: 1.4;
+    }
+
+    /* QR Preview Stage */
+    .stage {
+      margin: 18px 0;
+      background: #f8faf8;
+      border: 1.5px solid #e6ece8;
+      border-radius: 16px;
+      height: 365px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      position: relative;
+    }
+    .qr-img {
+      width: 268px;
+      height: 268px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #ffffff;
+      box-shadow: 0 6px 18px -8px rgba(18,26,22,0.14);
+    }
+
+    /* Concept B Integrated Sticker Frame */
+    .sticker-b {
+      background: #ffffff;
+      border: 2.5px solid #161c19;
+      border-radius: 18px;
+      padding: 12px 14px 12px;
+      width: 256px;
+      box-shadow: 0 8px 20px -8px rgba(18,26,22,0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .sticker-b img {
+      width: 214px;
+      height: 214px;
+      display: block;
+    }
+    .b-bars {
+      width: 100%;
+      border-top: 1.5px solid #e6ebe8;
+      padding-top: 9px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      text-align: center;
+    }
+    .b-col .bl { font-size: 11.5px; font-weight: 800; color: #3d4a43; }
+    .dots { display: flex; justify-content: center; gap: 4px; margin-top: 5px; }
+    .dot { width: 11px; height: 11px; border-radius: 999px; background: #dfe5e1; }
+    .dot.r { background: #e03131; }
+    .dot.g { background: #5c940d; }
+    .dot.b { background: #1956a6; }
+
+    /* Corner callouts for Concept C */
+    .corner-note {
+      position: absolute;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid;
+    }
+    .cn-tl { top: 14px; left: 16px; background: #fef1f1; border-color: #f4bebe; color: #c92a2a; }
+    .cn-tr { top: 14px; right: 16px; background: #f3fae8; border-color: #c6e698; color: #4f8a10; }
+    .cn-bl { bottom: 14px; left: 16px; background: #eef4fc; border-color: #bad4f5; color: #184e9e; }
+
+    /* Mapping List */
+    .map-box {
+      background: #f8faf8;
+      border: 1px solid #e5ece7;
+      border-radius: 12px;
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13.5px;
+    }
+    .map-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #2f3b35;
+      font-weight: 600;
+    }
+    .sw-dot { width: 10px; height: 10px; border-radius: 999px; flex-shrink: 0; }
+    .d-r { background: #c92a2a; }
+    .d-g { background: #5c940d; }
+    .d-b { background: #184e9e; }
+    .map-row b { color: #121a16; min-width: 34px; }
+
+    .pros {
+      margin-top: 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #4d5b54;
+    }
+    .pros strong { color: #156947; }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid #dfe7e2;
+      font-size: 14px;
+      color: #55635c;
+    }
+  </style>
+</head>
+<body>
+  <div class="board">
+    <div class="header">
+      <div>
+        <h1><span>사과 3대 품질인자</span> 시각화 QR 디자인 시안 비교</h1>
+        <p>스캔 전에도 소비자가 사과의 당도·신맛·경도를 직관적으로 인지할 수 있는 산업디자인 컨셉 4안 (상·중·하 등급은 스캔 후 상세페이지 표시)</p>
+      </div>
+      <div class="sample-chip">
+        <div>
+          <div class="lbl">시안 공통 적용 예시 (홍로 사과 · 실제 스캔 가능)</div>
+          <div class="vals">
+            <span class="pill p-sw">당도 상 · 15°Bx</span>
+            <span class="pill p-ac">신맛 중 · 0.3%</span>
+            <span class="pill p-fm">경도 상 · 62N</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- 시안 A -->
+      <div class="card">
+        <div>
+          <div class="card-top">
+            <span class="tag star">시안 A · 밸런스 추천</span>
+            <span class="score">인식률 ★★★★★</span>
+          </div>
+          <div class="card-title">중앙 3분할 원형 링</div>
+          <div class="card-sub">사과를 감싸는 3개의 원형 호 게이지로 3대 품질인자를 표현</div>
+        </div>
+        <div class="stage">
+          <img class="qr-img" src="qr_concepts/concept_a.png" alt="시안 A" />
+        </div>
+        <div>
+          <div class="map-box">
+            <div class="map-row"><span class="sw-dot d-r"></span><b>당도</b> 상단 레드 링 채움 (3/3)</div>
+            <div class="map-row"><span class="sw-dot d-g"></span><b>신맛</b> 우측 라임 링 채움 (2/3)</div>
+            <div class="map-row"><span class="sw-dot d-b"></span><b>경도</b> 좌측 네이비 링 채움 (3/3)</div>
+          </div>
+          <div class="pros"><strong>장점:</strong> 스마트워치 링처럼 세련되고 QR 본체(검정)를 전혀 안 건드려 스캔 안정성 최상</div>
+        </div>
+      </div>
+
+      <!-- 시안 B -->
+      <div class="card">
+        <div>
+          <div class="card-top">
+            <span class="tag star">시안 B · 직관성 1위</span>
+            <span class="score">인식률 ★★★★★</span>
+          </div>
+          <div class="card-title">일체형 프레임 3단 바</div>
+          <div class="card-sub">QR 스티커 하단에 당도·신맛·경도 3단 도트 게이지를 통합</div>
+        </div>
+        <div class="stage">
+          <div class="sticker-b">
+            <img src="qr_concepts/concept_b.png" alt="시안 B" />
+            <div class="b-bars">
+              <div class="b-col">
+                <div class="bl">당도</div>
+                <div class="dots"><span class="dot r"></span><span class="dot r"></span><span class="dot r"></span></div>
+              </div>
+              <div class="b-col">
+                <div class="bl">신맛</div>
+                <div class="dots"><span class="dot g"></span><span class="dot g"></span><span class="dot"></span></div>
+              </div>
+              <div class="b-col">
+                <div class="bl">경도</div>
+                <div class="dots"><span class="dot b"></span><span class="dot b"></span><span class="dot b"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="map-box">
+            <div class="map-row"><span class="sw-dot d-r"></span><b>당도</b> 하단 좌측 3단 도트 (●●●)</div>
+            <div class="map-row"><span class="sw-dot d-g"></span><b>신맛</b> 하단 중앙 3단 도트 (●●○)</div>
+            <div class="map-row"><span class="sw-dot d-b"></span><b>경도</b> 하단 우측 3단 도트 (●●●)</div>
+          </div>
+          <div class="pros"><strong>장점:</strong> 별도 설명 없이 전 연령 소비자가 0.5초 만에 100% 이해 · 실제 마트 스티커에 최적</div>
+        </div>
+      </div>
+
+      <!-- 시안 C -->
+      <div class="card">
+        <div>
+          <div class="card-top">
+            <span class="tag">시안 C · 독창성 1위</span>
+            <span class="score">인식률 ★★★★☆</span>
+          </div>
+          <div class="card-title">3모서리 파인더 매핑</div>
+          <div class="card-sub">QR 고유의 큰 네모 3개에 품질인자 3개를 1:1 컬러 매핑</div>
+        </div>
+        <div class="stage">
+          <span class="corner-note cn-tl">당도 (상)</span>
+          <span class="corner-note cn-tr">신맛 (중)</span>
+          <span class="corner-note cn-bl">경도 (상)</span>
+          <img class="qr-img" src="qr_concepts/concept_c.png" alt="시안 C" />
+        </div>
+        <div>
+          <div class="map-box">
+            <div class="map-row"><span class="sw-dot d-r"></span><b>당도</b> 좌상 파인더 농도 (진홍)</div>
+            <div class="map-row"><span class="sw-dot d-g"></span><b>신맛</b> 우상 파인더 농도 (라임)</div>
+            <div class="map-row"><span class="sw-dot d-b"></span><b>경도</b> 좌하 파인더 농도 (네이비)</div>
+          </div>
+          <div class="pros"><strong>장점:</strong> QR 구조(네모 3개)와 품질인자 3개가 수학적으로 1:1 매칭되어 논문·특허 어필 강력</div>
+        </div>
+      </div>
+
+      <!-- 시안 D -->
+      <div class="card">
+        <div>
+          <div class="card-top">
+            <span class="tag">시안 D · 교수님 제안형</span>
+            <span class="score">인식률 ★★★★☆</span>
+          </div>
+          <div class="card-title">QR색 × 사과색 × 테두리</div>
+          <div class="card-sub">QR 도트색·중앙 사과색·외곽 테두리 3요소로 직관적 코딩</div>
+        </div>
+        <div class="stage">
+          <img class="qr-img" src="qr_concepts/concept_d.png" alt="시안 D" />
+        </div>
+        <div>
+          <div class="map-box">
+            <div class="map-row"><span class="sw-dot d-r"></span><b>당도</b> QR 도트 색상 (진한 버건디)</div>
+            <div class="map-row"><span class="sw-dot d-g"></span><b>신맛</b> 중앙 사과 색상 (상큼 라임)</div>
+            <div class="map-row"><span class="sw-dot d-b"></span><b>경도</b> 외곽 테두리 굵기·색 (단단)</div>
+          </div>
+          <div class="pros"><strong>장점:</strong> QR 전체 인상만으로 "달콤하고 상큼하며 아삭한 사과"가 감각적으로 즉시 전달됨</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div>※ 4개 시안 모두 ISO/IEC 18004 Error Correction Level H(30%) 적용 · 실제 스마트폰 카메라로 스캔 시 소비자 이력화면 즉시 연결</div>
+      <div>배·참외·복숭아·감귤도 동일한 프레임워크에 품목별 공식 3대 품질인자 매핑 확장 가능</div>
+    </div>
+  </div>
+</body>
+</html>

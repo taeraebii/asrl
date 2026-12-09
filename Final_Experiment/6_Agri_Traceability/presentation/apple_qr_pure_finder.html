@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>순수 QR 내부 — 파인더 3단계 컬러 채움 방식</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1800px;
+      height: 920px;
+      overflow: hidden;
+      font-family: "Pretendard", "Malgun Gothic", sans-serif;
+      background: #f6f8f7;
+      color: #161c19;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      width: 1800px;
+      height: 920px;
+      padding: 42px 56px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 88% 8%, rgba(21,105,71,0.06), transparent 42%), #f7f9f7;
+    }
+    .header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding-bottom: 18px;
+      border-bottom: 2px solid #dfe7e2;
+      gap: 20px;
+    }
+    .header h1 {
+      font-size: 35px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #121a16;
+    }
+    .header h1 span { color: #156947; }
+    .header p {
+      margin-top: 6px;
+      font-size: 17px;
+      color: #54615a;
+      font-weight: 500;
+    }
+
+    /* Mini Finder Legend Box */
+    .rule-bar {
+      background: #ffffff;
+      border: 1.5px solid #dce5df;
+      border-radius: 14px;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      box-shadow: 0 3px 10px -4px rgba(18,26,22,0.06);
+    }
+    .rule-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .rule-divider {
+      width: 1.5px;
+      height: 36px;
+      background: #e2e8e4;
+    }
+    .mini-f {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #2f3b35;
+    }
+    .mf-box {
+      width: 28px;
+      height: 28px;
+      border: 4px solid #161c19;
+      padding: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+    }
+    .mf-inner {
+      width: 12px;
+      height: 12px;
+      background: #161c19;
+    }
+    .mf-box.low .mf-inner { background: #c92a2a; }
+    .mf-box.mid { border-color: #c92a2a; }
+    .mf-box.high { border-color: #c92a2a; }
+    .mf-box.high .mf-inner { background: #c92a2a; }
+
+    .pos-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #2f3b35;
+    }
+    .pos-dot { width: 11px; height: 11px; border-radius: 3px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      flex: 1;
+      margin: 24px 0 18px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #dfe7e2;
+      border-radius: 22px;
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 8px 24px -10px rgba(18,26,22,0.08);
+    }
+    .card-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .case-badge {
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: #e8f4ee;
+      color: #156947;
+    }
+    .taste-name {
+      font-size: 21px;
+      font-weight: 800;
+      color: #121a16;
+      letter-spacing: -0.02em;
+    }
+
+    .qr-stage {
+      margin: 16px 0;
+      padding: 18px;
+      border-radius: 20px;
+      background: #f8faf8;
+      border: 1.5px solid #e5ece7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-stage img {
+      width: 344px;
+      height: 344px;
+      display: block;
+      border-radius: 10px;
+      box-shadow: 0 10px 24px -12px rgba(18,26,22,0.18);
+    }
+
+    .card-desc {
+      width: 100%;
+      background: #f8faf8;
+      border: 1px solid #e5ece7;
+      border-radius: 12px;
+      padding: 13px 16px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: #46544d;
+      line-height: 1.5;
+    }
+    .card-desc b { color: #121a16; }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid #dfe7e2;
+      font-size: 14px;
+      color: #55635c;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1><span>순수 QR 내부형</span> · 파인더 패턴 3단계 컬러 채움</h1>
+        <p>QR 바깥 표시·텍스트 0% · 정사각형 QR 내부의 파인더 3개(7×7 테두리 + 3×3 중앙) 채움 패턴만으로 상·중·하 표현</p>
+      </div>
+      <div class="rule-bar">
+        <div class="rule-group">
+          <span class="mini-f"><span class="mf-box low"><span class="mf-inner"></span></span>하(중앙만)</span>
+          <span class="mini-f"><span class="mf-box mid"><span class="mf-inner"></span></span>중(테두리만)</span>
+          <span class="mini-f"><span class="mf-box high"><span class="mf-inner"></span></span>상(전체)</span>
+        </div>
+        <div class="rule-divider"></div>
+        <div class="rule-group">
+          <span class="pos-item"><span class="pos-dot" style="background:#c92a2a;"></span>좌상 당도</span>
+          <span class="pos-item"><span class="pos-dot" style="background:#4f8a10;"></span>우상 신맛</span>
+          <span class="pos-item"><span class="pos-dot" style="background:#184e9e;"></span>좌하 경도</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Case 1 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 1 · 홍로 특선</span>
+          <span class="taste-name">달콤 · 아삭형</span>
+        </div>
+        <div class="qr-stage">
+          <img src="qr_concepts/pure_c_1.png" alt="순수 내부형 1" />
+        </div>
+        <div class="card-desc">
+          <b>당도 상(전체) · 신맛 중(테두리) · 경도 상(전체)</b><br/>
+          좌상·좌하 파인더 전체 컬러 + 우상 파인더 테두리만 컬러
+        </div>
+      </div>
+
+      <!-- Case 2 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 2 · 부사 표준</span>
+          <span class="taste-name">새콤 · 균형형</span>
+        </div>
+        <div class="qr-stage">
+          <img src="qr_concepts/pure_c_2.png" alt="순수 내부형 2" />
+        </div>
+        <div class="card-desc">
+          <b>당도 중(테두리) · 신맛 상(전체) · 경도 중(테두리)</b><br/>
+          우상 초록 파인더만 전체 컬러 + 좌상·좌하는 테두리만 컬러
+        </div>
+      </div>
+
+      <!-- Case 3 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="case-badge">예시 3 · 숙성 실속</span>
+          <span class="taste-name">달콤 · 부드러움</span>
+        </div>
+        <div class="qr-stage">
+          <img src="qr_concepts/pure_c_3.png" alt="순수 내부형 3" />
+        </div>
+        <div class="card-desc">
+          <b>당도 상(전체) · 신맛 하(중앙만) · 경도 하(중앙만)</b><br/>
+          좌상 빨강 파인더 전체 컬러 + 우상·좌하는 중앙 점만 컬러
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div>※ QR 바깥에 어떤 프레임·글자도 없이 순수 QR 코드만으로 3×3×3 = 27가지 품질 조합 인코딩 가능</div>
+      <div>파인더 1:1:3:1:1 흑백 대비 100% 유지 · 3개 모두 실제 스마트폰 스캔 가능</div>
+    </div>
+  </div>
+</body>
+</html>

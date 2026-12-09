@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>사과 3대 품질인자 QR 최종 후보 3안 비교</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      font-family: "Pretendard", "Malgun Gothic", sans-serif;
+      background: #f6f8f7;
+      color: #161c19;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      width: 1920px;
+      height: 1080px;
+      padding: 40px 54px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 90% 6%, rgba(21,105,71,0.06), transparent 40%), #f7f9f7;
+    }
+    .header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 2px solid #dfe7e2;
+    }
+    .header h1 {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #121a16;
+    }
+    .header h1 span { color: #156947; }
+    .header p {
+      margin-top: 6px;
+      font-size: 17px;
+      color: #54615a;
+      font-weight: 500;
+    }
+    .legend-pill {
+      background: #ffffff;
+      border: 1.5px solid #dce5df;
+      border-radius: 14px;
+      padding: 11px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #2f3b35;
+      box-shadow: 0 3px 10px -4px rgba(18,26,22,0.06);
+    }
+    .lp-i { display: inline-flex; align-items: center; gap: 6px; }
+    .lp-dot { width: 12px; height: 12px; border-radius: 999px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 26px;
+      flex: 1;
+      margin: 20px 0 14px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #dfe7e2;
+      border-radius: 22px;
+      padding: 22px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 8px 24px -10px rgba(18,26,22,0.08);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge {
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 8px;
+      background: #156947;
+      color: #ffffff;
+    }
+    .badge.alt { background: #e8f4ee; color: #156947; }
+    .rule-chip {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #5a6861;
+    }
+    .c-title {
+      margin-top: 9px;
+      font-size: 24px;
+      font-weight: 800;
+      color: #121a16;
+      letter-spacing: -0.02em;
+    }
+    .c-sub {
+      margin-top: 3px;
+      font-size: 14px;
+      color: #5b6962;
+    }
+
+    /* Main QR Area */
+    .main-stage {
+      margin: 14px 0 12px;
+      background: #f8faf8;
+      border: 1.5px solid #e6ece8;
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 356px;
+      position: relative;
+    }
+    .case-lbl {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #4c5a53;
+      background: #ffffff;
+      border: 1px solid #dfe6e1;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .main-qr {
+      width: 280px;
+      height: 280px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #ffffff;
+      box-shadow: 0 8px 20px -10px rgba(18,26,22,0.16);
+    }
+
+    /* Hybrid Sticker inside main stage */
+    .hybrid-sticker {
+      background: #ffffff;
+      border: 2.2px solid #161c19;
+      border-radius: 18px;
+      padding: 12px 14px 10px;
+      width: 276px;
+      box-shadow: 0 8px 20px -10px rgba(18,26,22,0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .hybrid-sticker img { width: 234px; height: 234px; display: block; }
+    .h-bar {
+      width: 100%;
+      border-top: 1.5px solid #e6ebe8;
+      padding-top: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .h-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .h-top { font-size: 11.5px; font-weight: 800; color: #1e2822; display: inline-flex; align-items: center; gap: 4px; }
+    .h-top i { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+    .h-segs { display: flex; gap: 3px; }
+    .hs { width: 17px; height: 6px; border-radius: 999px; background: #e3e8e5; }
+    .hs.r { background: #e03131; }
+    .hs.g { background: #5c940d; }
+    .hs.b { background: #1854a8; }
+
+    /* Sub-variants row (Case 2 & Case 3) */
+    .sub-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .sub-card {
+      background: #f8faf8;
+      border: 1px solid #e5ece7;
+      border-radius: 13px;
+      padding: 10px 10px 9px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .sub-card img {
+      width: 134px;
+      height: 134px;
+      border-radius: 7px;
+      background: #ffffff;
+      box-shadow: 0 3px 10px -5px rgba(18,26,22,0.14);
+    }
+    .sub-cap {
+      font-size: 12px;
+      font-weight: 700;
+      color: #36433c;
+      text-align: center;
+    }
+    .sub-cap span { color: #6f7d76; font-weight: 600; display: block; font-size: 11px; margin-top: 1px; }
+
+    /* Bottom Summary */
+    .summary {
+      background: #f4f7f5;
+      border: 1px solid #e1e8e3;
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 13px;
+      line-height: 1.48;
+      color: #35423b;
+    }
+    .summary b { color: #156947; }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid #dfe7e2;
+      font-size: 14px;
+      color: #55635c;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1><span>사과 3대 품질인자 QR</span> 최종 후보 3안 비교</h1>
+        <p>당도 · 신맛 · 경도 3가지 품질인자를 QR 자체에 시각화한 3가지 접근법 (모든 QR 실제 스캔 가능)</p>
+      </div>
+      <div class="legend-pill">
+        <span>후보 2·3 공통 등급색 (기존 연구실 3색 계승):</span>
+        <span class="lp-i"><span class="lp-dot" style="background:#d62828;"></span>빨강 = 상</span>
+        <span class="lp-i"><span class="lp-dot" style="background:#e87a14;"></span>주황 = 중</span>
+        <span class="lp-i"><span class="lp-dot" style="background:#2b9348;"></span>초록 = 하</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- 후보 1: A+B 하이브리드 -->
+      <div class="card">
+        <div>
+          <div class="card-top">
+            <span class="badge">후보 1 · A+B 하이브리드</span>
+            <span class="rule-chip">색=인자 / 칸수=상·중·하</span>
+          </div>
+          <div class="c-title">중앙 3칸 눈금 링 + 범례</div>
+          <div class="c-sub">사과 주변 3등분 눈금(1~3칸) + 하단 초미니 범례</div>
+        </div>
+
+        <div class="main-stage">
+          <span class="case-lbl">달콤·아삭 (당상·신중·경상)</span>
+          <div class="hybrid-sticker">
+            <img src="qr_concepts/hybrid_1.png" alt="하이브리드 1" />
+            <div class="h-bar">
+              <div class="h-col">
+                <span class="h-top"><i style="background:#e03131;"></i>당도</span>
+                <div class="h-segs"><span class="hs r"></span><span class="hs r"></span><span class="hs r"></span></div>
+              </div>
+              <div class="h-col">
+                <span class="h-top"><i style="background:#5c940d;"></i>신맛</span>
+                <div class="h-segs"><span class="hs g"></span><span class="hs g"></span><span class="hs"></span></div>
+              </div>
+              <div class="h-col">
+                <span class="h-top"><i style="background:#1854a8;"></i>경도</span>
+                <div class="h-segs"><span class="hs b"></span><span class="hs b"></span><span class="hs b"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-row">
+          <div class="sub-card">
+            <img src="qr_concepts/hybrid_2.png" alt="하이브리드 2" />
+            <div class="sub-cap">새콤·균형 <span>당중 · 신상 · 경중</span></div>
+          </div>
+          <div class="sub-card">
+            <img src="qr_concepts/hybrid_3.png" alt="하이브리드 3" />
+            <div class="sub-cap">달콤·부드러움 <span>당상 · 신하 · 경하</span></div>
+          </div>
+        </div>
+
+        <div class="summary">
+          <b>핵심 강점:</b> 칸 수(1~3칸) + 하단 범례로 설명 없이 <b>소비자 직관성 1위</b> · QR 본체 100% 흑백(스캔 최상)
+        </div>
+      </div>
+
+      <!-- 후보 2: 3모서리 파인더 신호등 -->
+      <div class="card">
+        <div>
+          <div class="card-top">
+            <span class="badge alt">후보 2 · 파인더 3색 신호등</span>
+            <span class="rule-chip">위치=인자 / 색=상·중·하</span>
+          </div>
+          <div class="c-title">3모서리 파인더 × 3색</div>
+          <div class="c-sub">좌상(당도) · 우상(신맛) · 좌하(경도)를 빨·주·초로 표현</div>
+        </div>
+
+        <div class="main-stage">
+          <span class="case-lbl">달콤·아삭 (좌상 빨 · 우상 주 · 좌하 빨)</span>
+          <img class="main-qr" src="qr_concepts/finder3c_1.png" alt="파인더 3색 1" />
+        </div>
+
+        <div class="sub-row">
+          <div class="sub-card">
+            <img src="qr_concepts/finder3c_2.png" alt="파인더 3색 2" />
+            <div class="sub-cap">새콤·균형 <span>좌상 주 · 우상 빨 · 좌하 주</span></div>
+          </div>
+          <div class="sub-card">
+            <img src="qr_concepts/finder3c_3.png" alt="파인더 3색 3" />
+            <div class="sub-cap">달콤·부드러움 <span>좌상 빨 · 우상 초 · 좌하 초</span></div>
+          </div>
+        </div>
+
+        <div class="summary">
+          <b>핵심 강점:</b> <b>순수 QR 내부 100%</b> · 기존 빨·주·초 체계 그대로 계승 · 멀리서도 3모서리 색이 즉각 구분
+        </div>
+      </div>
+
+      <!-- 후보 3: 중앙 사과 3분할 조각 -->
+      <div class="card">
+        <div>
+          <div class="card-top">
+            <span class="badge alt">후보 3 · 중앙 사과 3분할</span>
+            <span class="rule-chip">조각=인자 / 색=상·중·하</span>
+          </div>
+          <div class="c-title">사과 3조각 × 3색</div>
+          <div class="c-sub">좌(당도) · 우(신맛) · 하(경도) 3조각을 빨·주·초로 표현</div>
+        </div>
+
+        <div class="main-stage">
+          <span class="case-lbl">달콤·아삭 (좌 빨 · 우 주 · 하 빨)</span>
+          <img class="main-qr" src="qr_concepts/apple3s_1.png" alt="사과 3분할 1" />
+        </div>
+
+        <div class="sub-row">
+          <div class="sub-card">
+            <img src="qr_concepts/apple3s_2.png" alt="사과 3분할 2" />
+            <div class="sub-cap">새콤·균형 <span>좌 주 · 우 빨 · 하 주</span></div>
+          </div>
+          <div class="sub-card">
+            <img src="qr_concepts/apple3s_3.png" alt="사과 3분할 3" />
+            <div class="sub-cap">달콤·부드러움 <span>좌 빨 · 우 초 · 하 초</span></div>
+          </div>
+        </div>
+
+        <div class="summary">
+          <b>핵심 강점:</b> 기존 "중앙 유색 사과"의 <b>가장 자연스러운 진화판</b> · 바깥 라벨 없이 QR 본체 100% 검정
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div>※ 3개 후보 모두 3×3×3 = 27가지 품질 조합 표현 가능 · 배·참외·복숭아·감귤 각 품목의 공식 3대 품질인자에도 동일 프레임워크 확장 가능</div>
+      <div>ISO/IEC 18004 Level H(30%) 적용 · 보드 내 9개 QR 전부 실제 스마트폰 스캔 가능</div>
+    </div>
+  </div>
+</body>
+</html>

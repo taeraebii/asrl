@@ -38,7 +38,17 @@ ASSETS_ICON_DIR = os.path.join(PROJECT_DIR, "assets", "qr_icons")
 QR_ROOT_DIR = os.path.join(PROJECT_DIR, "qr_images")
 ALL_45_DIR = os.path.join(QR_ROOT_DIR, "all_45")
 REP_15_DIR = os.path.join(QR_ROOT_DIR, "representative_15")
+COLORLESS_15_DIR = os.path.join(QR_ROOT_DIR, "farm_colorless_15")
 SHEET_HTML_PATH = os.path.join(QR_ROOT_DIR, "representative_15_sheet.html")
+
+COLORLESS_ICON_BY_FRUIT = {
+    "apple": "apple.png",
+    "chamoe": "koreanmelon.png",
+    "tangerine": "tangerine.png",
+    "hwanggeumhyang": "tangerine.png",
+    "pear": "pear.png",
+    "peach": "peach.png",
+}
 
 FRUIT_TYPE_TO_KEY = {
     "Apple": "apple",
@@ -282,10 +292,18 @@ def generate_all_qrs(base_url: str) -> None:
     base_url = base_url.rstrip("/")
     clean_pngs(ALL_45_DIR)
     clean_pngs(REP_15_DIR)
+    clean_pngs(COLORLESS_15_DIR)
 
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
+        lot_rows = conn.execute(
+            """
+            SELECT lot_id, farmer_code, fruit_type, variety, origin_zip
+            FROM harvest_lots
+            ORDER BY farmer_code ASC
+            """
+        ).fetchall()
         rows = conn.execute(
             """
             SELECT
@@ -302,6 +320,22 @@ def generate_all_qrs(base_url: str) -> None:
 
     rep_cards = []
     idx_by_lot = {sp["fm"]: i for i, sp in enumerate(MASTER_LOT_SPECS, start=1)}
+
+    # Generate 15 pre-sorting colorless QRs (17-digit base lot_id)
+    colorless_cnt = 0
+    for lr in lot_rows:
+        lot_id = lr["lot_id"]
+        sp = SPEC_BY_LOT_ID.get(lot_id, {})
+        if not sp:
+            continue
+        fruit_key = sp.get("fruit_key", "apple")
+        c_icon = COLORLESS_ICON_BY_FRUIT.get(fruit_key, "apple.png")
+        idx = idx_by_lot.get(lr["farmer_code"], colorless_cnt + 1)
+        variety_ko = sp.get("variety_ko") or VARIETY_EN_TO_KO.get(lr["variety"], lr["variety"])
+        safe_ko = variety_ko.replace(" ", "")
+        c_img = build_colored_qr_image(lot_id, c_icon)
+        c_img.save(os.path.join(COLORLESS_15_DIR, f"{idx:02d}_{safe_ko}_무색_{lot_id}.png"), format="PNG")
+        colorless_cnt += 1
 
     for r in rows:
         lot_id = r["lot_id"]
@@ -348,6 +382,7 @@ def generate_all_qrs(base_url: str) -> None:
         f.write(sheet_html)
 
     print(f"[OK] Base URL : {base_url}")
+    print(f"[OK] Farm QRs : {colorless_cnt} files -> {COLORLESS_15_DIR}")
     print(f"[OK] All QRs  : {len(rows)} files -> {ALL_45_DIR}")
     print(f"[OK] Rep QRs  : {len(rep_cards)} files -> {REP_15_DIR}")
     print(f"[OK] QR Sheet : {SHEET_HTML_PATH}")
